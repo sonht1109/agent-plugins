@@ -4,6 +4,8 @@ name: Publish
 # The workflow tests and publishes only the package in packages/<package>.
 # npm trusted publishing (OIDC) gives the auth. No npm token is used.
 # A version with "-" (for example 0.2.0-rc.1) gets the "next" dist-tag, not "latest".
+# Other versions get no --tag. Then npm sets "latest", and npm 11 refuses a version
+# that is not higher than the highest published version.
 # If the version is already on npm (a manual publish), the publish step is skipped.
 on:
   push:
@@ -40,7 +42,7 @@ jobs:
             exit 1
           fi
           pkg=$(node -p "require('./${dir}/package.json').name")
-          dist_tag=latest
+          dist_tag=
           case "${version}" in *-*) dist_tag=next ;; esac
           published=false
           if [ "$(npm view "${pkg}@${version}" version 2>/dev/null)" = "${version}" ]; then
@@ -58,6 +60,10 @@ jobs:
       - if: steps.tag.outputs.published != 'true'
         run: npm install -g npm@11 && npm --version
       - if: steps.tag.outputs.published != 'true'
-        run: >-
-          npm publish --workspace "${{ steps.tag.outputs.dir }}"
-          --access public --provenance --tag "${{ steps.tag.outputs.dist_tag }}"
+        env:
+          DIR: ${{ steps.tag.outputs.dir }}
+          DIST_TAG: ${{ steps.tag.outputs.dist_tag }}
+        run: |
+          set -- --workspace "${DIR}" --access public --provenance
+          if [ -n "${DIST_TAG}" ]; then set -- "$@" --tag "${DIST_TAG}"; fi
+          npm publish "$@"
