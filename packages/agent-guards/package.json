@@ -56,7 +56,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test \"test/**/*.test.mjs\" \"test/**/*.test.ts\""
+    "test": "node --experimental-strip-types --test \"test/**/*.test.mjs\" \"test/**/*.test.ts\"",
+    "version": "node scripts/sync-plugin-version.mjs"
   },
   "publishConfig": {
     "access": "public"

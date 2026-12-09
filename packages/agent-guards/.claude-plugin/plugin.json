@@ -1,6 +1,6 @@
 {
   "name": "agent-guards",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",
   "author": {
     "name": "sonht1109"
