@@ -2,6 +2,9 @@ name: Publish
 
 # Push a tag "<package>@v<version>", for example "agent-guards@v0.1.0".
 # The workflow tests and publishes only the package in packages/<package>.
+# npm trusted publishing (OIDC) gives the auth. No npm token is used.
+# A version with "-" (for example 0.2.0-rc.1) gets the "next" dist-tag, not "latest".
+# If the version is already on npm (a manual publish), the publish step is skipped.
 on:
   push:
     tags:
@@ -36,9 +39,25 @@ jobs:
             echo "Tag version ${version} does not match ${dir}/package.json version ${actual}" >&2
             exit 1
           fi
-          echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+          pkg=$(node -p "require('./${dir}/package.json').name")
+          dist_tag=latest
+          case "${version}" in *-*) dist_tag=next ;; esac
+          published=false
+          if [ "$(npm view "${pkg}@${version}" version 2>/dev/null)" = "${version}" ]; then
+            published=true
+            echo "::notice::${pkg}@${version} is already on npm. The publish step is skipped."
+          fi
+          {
+            echo "dir=${dir}"
+            echo "dist_tag=${dist_tag}"
+            echo "published=${published}"
+          } >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm test --workspace "${{ steps.tag.outputs.dir }}"
-      - run: npm publish --workspace "${{ steps.tag.outputs.dir }}" --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing needs npm 11.5.1 or later.
+      - if: steps.tag.outputs.published != 'true'
+        run: npm install -g npm@11 && npm --version
+      - if: steps.tag.outputs.published != 'true'
+        run: >-
+          npm publish --workspace "${{ steps.tag.outputs.dir }}"
+          --access public --provenance --tag "${{ steps.tag.outputs.dist_tag }}"

@@ -43,7 +43,7 @@ for (const [name, setup, warning] of [
     const r = repoWithConfig(setup);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /secretmask config: .*secretmask\.config\.json/);
-    assert.match(r.stdout, /keywords: 1, regex: 0, builtin: 0, exclude: 1/);
+    assert.match(r.stdout, /keywords: 1, regex: 0, exclude: 1/);
     if (warning) assert.match(r.stdout, warning);
     else assert.doesNotMatch(r.stdout, /leak its keywords/);
     assert.ok(!r.stdout.includes(KEYWORD) && !r.stderr.includes(KEYWORD));

@@ -79,26 +79,6 @@ export function sanitizeCategory(input) {
   return safe || "TEXT";
 }
 
-// Opt-in rules. The config enables them by name in patterns.builtin.
-export const BUILTIN = new Map([
-  [
-    "email",
-    {
-      pattern: String.raw`[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`,
-      flags: "i",
-      category: "EMAIL",
-    },
-  ],
-  [
-    "uuid",
-    {
-      pattern: String.raw`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}`,
-      flags: "",
-      category: "UUID",
-    },
-  ],
-]);
-
 // Credential rules. They are always on, also with no config file or with enabled=false.
 // A config cannot turn them off. To remove one, edit this list.
 const ENV_REF = String.raw`(?!\$\{|process\.env\.|import\.meta\.env\.|deno\.env\.|env\.|config\.|settings\.|secret\.|secrets\.)`;
@@ -303,10 +283,6 @@ export function buildPatternSet(patterns, includeConfigRules = true) {
     } catch (err) {
       errors.push(`${pattern}: ${err.message}`);
     }
-  }
-  for (const name of pick("builtin")) {
-    const rule = BUILTIN.get(String(name ?? "").trim());
-    if (rule) regex.push(compileRule(rule));
   }
 
   const exclude = new Set(

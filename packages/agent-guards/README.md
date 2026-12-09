@@ -99,7 +99,6 @@ The config adds your own rules. They work only when `"enabled": true`:
   "patterns": {
     "keywords": [{ "value": "my-internal-word", "category": "INTERNAL" }],
     "regex": [{ "pattern": "acct-[0-9]{8}", "category": "ACCOUNT" }],
-    "builtin": ["email", "uuid"],
     "exclude": ["a-value-to-keep"]
   }
 }

@@ -79,9 +79,10 @@ describe("pattern set", () => {
     assert.equal(categories.size, BUILTIN_SECRETS.length);
   });
 
-  test("config rules are additive and gated by enabled; built-ins always on", () => {
+  test("config rules are additive and gated by enabled; built-ins always on; no opt-in rules", () => {
     const rules = {
       regex: [{ pattern: "ZZZ-[0-9]{4}", category: "custom" }],
+      // The old opt-in key adds no rules.
       builtin: ["email"],
       keywords: [{ value: "acme-internal", category: "name" }],
     };
@@ -90,7 +91,7 @@ describe("pattern set", () => {
     assert.equal(buildPatternSet(rules, false).regex.length, n);
     assert.equal(buildPatternSet(rules, false).keywords.length, 0);
     const on = buildPatternSet(rules, true);
-    assert.equal(on.regex.length, n + 2);
+    assert.equal(on.regex.length, n + 1);
     assert.equal(on.keywords.length, 1);
   });
 

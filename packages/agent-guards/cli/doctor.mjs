@@ -144,7 +144,7 @@ export function doctor({ cwd = process.cwd() } = {}) {
   lines.push(
     `  secretmask config: ${config.loadedFrom || "none (built-in secret rules only)"}`,
     `    enabled: ${config.enabled ? "yes" : "no"}, keywords: ${count(patterns.keywords)}, ` +
-      `regex: ${count(patterns.regex)}, builtin: ${count(patterns.builtin)}, exclude: ${count(patterns.exclude)}`,
+      `regex: ${count(patterns.regex)}, exclude: ${count(patterns.exclude)}`,
   );
   let sessions = 0;
   try {
