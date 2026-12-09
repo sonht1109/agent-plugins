@@ -19,7 +19,7 @@ export const MARKETPLACE_SOURCE = "sonht1109/agent-plugins";
 export const CLAUDE_PLUGIN = `agent-guards@${MARKETPLACE}`;
 export const PI_SOURCE = `npm:${PACKAGE_NAME}`;
 export const PROJECT_HOOKS_FILE = path.join(".github", "hooks", "agent-guards.json");
-const OPENCODE_LINE = `"plugin": ["${PACKAGE_NAME}"]`;
+const OPENCODE_LINE = `"plugins": ["${PACKAGE_NAME}"]`;
 
 const result = (tool, status, message) => ({ tool, status, message });
 
@@ -255,12 +255,12 @@ function installOpencode() {
   if (error)
     return result("opencode", "skipped", `${file} not changed: ${error}. Add this line to it: ${OPENCODE_LINE}`);
   const next = config ?? { $schema: "https://opencode.ai/config.json" };
-  // OpenCode reads the "plugin" key. Keep "plugins" only when the file uses it.
-  const key = Array.isArray(next.plugin)
-    ? "plugin"
-    : Array.isArray(next.plugins)
-      ? "plugins"
-      : "plugin";
+  // OpenCode reads both keys. Keep the old "plugin" key only when the file uses it.
+  const key = Array.isArray(next.plugins)
+    ? "plugins"
+    : Array.isArray(next.plugin)
+      ? "plugin"
+      : "plugins";
   if (next[key] !== undefined && !Array.isArray(next[key]))
     return result("opencode", "skipped", `${file} not changed: "${key}" is not a list. Add this line to it: ${OPENCODE_LINE}`);
   const list = next[key] ?? [];

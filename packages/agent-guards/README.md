@@ -27,7 +27,7 @@ agent-guards doctor          # check the setup
 | Claude Code | Adds the `agent-plugins` marketplace and installs the `agent-guards` plugin | `claude plugin marketplace add sonht1109/agent-plugins` then `claude plugin install agent-guards@agent-plugins` |
 | GitHub Copilot CLI | Writes `~/.copilot/hooks/agent-guards.json` (or `$COPILOT_HOME/hooks/`) and a launcher in `~/.copilot/hooks/agent-guards/` | - |
 | VS Code Copilot | `agent-guards install copilot --project` writes `.github/hooks/agent-guards.json` in the current folder | - |
-| OpenCode | Adds `@sonht1109/agent-guards` to the `plugin` list in `~/.config/opencode/opencode.json` | Add `"plugin": ["@sonht1109/agent-guards"]` |
+| OpenCode | Adds `@sonht1109/agent-guards` to the `plugins` list in `~/.config/opencode/opencode.json` (or to the old `plugin` list, if the file uses it) | Add `"plugins": ["@sonht1109/agent-guards"]` |
 | Pi | Runs `pi install npm:@sonht1109/agent-guards` | Same command |
 
 Notes:

@@ -95,7 +95,7 @@ describe("install", () => {
       "claude plugin install agent-guards@agent-plugins",
       `pi install npm:${PKG}`,
     ]);
-    assert.deepEqual(readJson(path.join(box.home, ".config/opencode/opencode.json")).plugin, [PKG]);
+    assert.deepEqual(readJson(path.join(box.home, ".config/opencode/opencode.json")).plugins, [PKG]);
 
     const hooks = readJson(path.join(box.home, ".copilot/hooks/agent-guards.json"));
     assert.equal(hooks.version, 1);
@@ -146,12 +146,12 @@ describe("install", () => {
     fs.writeFileSync(file, jsonc);
     const r = box.run(["install", "opencode"]);
     assert.equal(r.results.opencode.status, "skipped");
-    assert.ok(r.results.opencode.message.includes(`"plugin": ["${PKG}"]`), r.stdout);
+    assert.ok(r.results.opencode.message.includes(`"plugins": ["${PKG}"]`), r.stdout);
     assert.equal(fs.readFileSync(file, "utf8"), jsonc);
 
-    fs.writeFileSync(file, JSON.stringify({ model: "m", plugins: ["other"] }));
+    fs.writeFileSync(file, JSON.stringify({ model: "m", plugin: ["other"] }));
     assert.equal(box.run(["install", "opencode"]).results.opencode.status, "ok");
-    assert.deepEqual(readJson(file), { model: "m", plugins: ["other", PKG] });
+    assert.deepEqual(readJson(file), { model: "m", plugin: ["other", PKG] });
   });
 
   test("Copilot: an install from an npx cache is refused", () => {
@@ -202,7 +202,7 @@ describe("uninstall", () => {
     fs.writeFileSync(other, "{}");
     const opencode = path.join(box.home, ".config/opencode/opencode.json");
     const config = readJson(opencode);
-    config.plugin.unshift("other-plugin");
+    config.plugins.unshift("other-plugin");
     fs.writeFileSync(opencode, JSON.stringify(config));
     const piSettings = path.join(box.home, ".pi/agent/settings.json");
     const settings = readJson(piSettings);
@@ -217,7 +217,7 @@ describe("uninstall", () => {
         if (i === 1) assert.match(r.results[tool].message, /not installed/);
       }
     }
-    assert.deepEqual(readJson(opencode).plugin, ["other-plugin"]);
+    assert.deepEqual(readJson(opencode).plugins, ["other-plugin"]);
     assert.deepEqual(readJson(piSettings).packages, ["npm:other"]);
     assert.deepEqual(fs.readdirSync(path.join(box.home, ".copilot/hooks")), ["other.json"]);
     assert.ok(box.calls().includes("claude plugin uninstall agent-guards@agent-plugins"));
