@@ -1,0 +1,15 @@
+{
+  "name": "agent-plugins",
+  "owner": {
+    "name": "sonht1109"
+  },
+  "description": "Plugins and guards for coding agents.",
+  "plugins": [
+    {
+      "name": "agent-guards",
+      "source": "./packages/agent-guards",
+      "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",
+      "license": "MIT"
+    }
+  ]
+}

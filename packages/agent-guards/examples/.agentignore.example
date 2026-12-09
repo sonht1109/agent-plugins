@@ -1,0 +1,34 @@
+# agentignore: global rules. Patterns are relative to $HOME.
+# A project can also have .agentignore files. Each one is relative to its own folder.
+#
+#   <pattern> [ : read|write|both ]   default ops: both
+#   !pattern                          exception, the last matching line wins
+#   dir/                              matches directories only
+#   /abs/path    ~/home/path          absolute and home-relative paths
+#   %recursive=off                    turn off the recursive-read check
+#   # comment                         (a comment must be on its own line)
+#
+# Built-in defaults (applied first, you can negate them here): .env, .env.*, *.env,
+# *.pem, *.key, *.p12, *.pfx, *.jks, *.keystore, *.kdbx, *.ppk, id_rsa*, id_ed25519*,
+# id_ecdsa*, id_dsa*, .npmrc, .netrc, .pypirc, .dockercfg, .htpasswd, .ssh/, .aws/,
+# .gnupg/. Exceptions: .env.example, .env.sample, .env.template, .env.dist, *.pub.
+#
+# Always protected, a "!" line cannot change this: the agent-guards package (write),
+# this file (write), the global secretmask.config.json (read and write), the
+# secretmask state dir (read and write), and the Copilot launcher (write).
+
+__pycache__
+.zshrc
+
+# Agent credential stores.
+~/.copilot/config.json
+~/.claude/.credentials.json
+
+# Agents must not change these guard rules.
+.agentignore : write
+
+# secretmask config in a project. It holds secret keywords and the guard settings.
+secretmask.config.json
+
+# secretmask session state. It holds the real values of masked secrets.
+~/.cache/agent-guards/secretmask/

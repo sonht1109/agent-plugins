@@ -1,0 +1,12 @@
+{
+  "name": "agent-plugins",
+  "private": true,
+  "description": "Plugins and guards for coding agents. Each folder in packages/ is one npm package.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present"
+  }
+}

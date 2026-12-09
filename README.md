@@ -1,0 +1,29 @@
+# agent-plugins
+
+Plugins and guards for coding agents. Each folder in `packages/` is one npm package with its own version.
+
+| Package | npm | What it does |
+| --- | --- | --- |
+| [agent-guards](packages/agent-guards) | `@sonht1109/agent-guards` | `agentignore` blocks agent access to protected files. `secretmask` hides secrets from the model. For Claude Code, GitHub Copilot, OpenCode, and Pi. |
+
+## Claude Code marketplace
+
+This repo is also a Claude Code plugin marketplace:
+
+```sh
+claude plugin marketplace add sonht1109/agent-plugins
+claude plugin install agent-guards@agent-plugins
+```
+
+## Development
+
+```sh
+npm ci
+npm test
+```
+
+Releases: push a tag `<package>@v<version>` (for example `agent-guards@v0.1.0`). The publish workflow tests and publishes only that package.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

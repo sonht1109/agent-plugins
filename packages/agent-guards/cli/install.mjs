@@ -1,0 +1,371 @@
+// agent-guards install|uninstall: add or remove the guards in each agent tool.
+// Each tool is set up on its own. A failure in one tool does not stop the others.
+// Each run gives the same result when you run it again.
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  copilotHome,
+  copilotHooksFile,
+  copilotLauncherDir,
+  PACKAGE_NAME,
+  packageRoot,
+} from "../core/paths.mjs";
+
+export const TOOLS = ["claude", "copilot", "opencode", "pi"];
+export const MARKETPLACE = "agent-plugins";
+export const MARKETPLACE_SOURCE = "sonht1109/agent-plugins";
+export const CLAUDE_PLUGIN = `agent-guards@${MARKETPLACE}`;
+export const PI_SOURCE = `npm:${PACKAGE_NAME}`;
+export const PROJECT_HOOKS_FILE = path.join(".github", "hooks", "agent-guards.json");
+const OPENCODE_LINE = `"plugin": ["${PACKAGE_NAME}"]`;
+
+const result = (tool, status, message) => ({ tool, status, message });
+
+/** True when an executable file with this name is in a PATH folder. */
+export function onPath(cmd) {
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    try {
+      fs.accessSync(path.join(dir, cmd), fs.constants.X_OK);
+      return true;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  return false;
+}
+
+function run(cmd, args) {
+  return spawnSync(cmd, args, { encoding: "utf8", timeout: 300_000 });
+}
+
+function lastLines(r) {
+  const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim();
+  const tail = text.split("\n").slice(-3).join(" ").trim();
+  return tail || r.error?.message || `exit ${r.status}`;
+}
+
+function runJson(cmd, args) {
+  const r = run(cmd, args);
+  if (r.status !== 0) return null;
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    return null;
+  }
+}
+
+function writeFileIfChanged(file, text, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  let current = null;
+  try {
+    current = fs.readFileSync(file, "utf8");
+  } catch {
+    // The file does not exist yet.
+  }
+  if (current !== text) fs.writeFileSync(file, text);
+  if (mode !== undefined) fs.chmodSync(file, mode);
+}
+
+const writeError = (err) =>
+  `${err.code ?? "ERROR"}: cannot write ${err.path ?? ""}`.trim();
+
+// ---------------------------------------------------------------------------
+// Claude Code
+// ---------------------------------------------------------------------------
+
+/** The user-scope plugin entry from `claude plugin list --json`, or null. */
+export function claudePlugin() {
+  const list = runJson("claude", ["plugin", "list", "--json"]);
+  if (!Array.isArray(list)) return null;
+  return list.find((p) => p?.id === CLAUDE_PLUGIN && (p.scope ?? "user") === "user") ?? null;
+}
+
+function installClaude() {
+  if (!onPath("claude")) return result("claude", "skipped", "claude CLI not found");
+  const markets = runJson("claude", ["plugin", "marketplace", "list", "--json"]);
+  if (!Array.isArray(markets) || !markets.some((m) => m?.name === MARKETPLACE)) {
+    const r = run("claude", ["plugin", "marketplace", "add", MARKETPLACE_SOURCE]);
+    if (r.status !== 0)
+      return result("claude", "failed", `marketplace add failed: ${lastLines(r)}`);
+  }
+  const plugin = claudePlugin();
+  if (plugin && plugin.enabled === false) {
+    const r = run("claude", ["plugin", "enable", CLAUDE_PLUGIN, "--scope", "user"]);
+    if (r.status !== 0)
+      return result("claude", "failed", `plugin enable failed: ${lastLines(r)}`);
+    return result("claude", "ok", `enabled ${CLAUDE_PLUGIN}. Restart Claude Code`);
+  }
+  if (plugin) return result("claude", "ok", `${CLAUDE_PLUGIN} is already installed`);
+  const r = run("claude", ["plugin", "install", CLAUDE_PLUGIN]);
+  if (r.status !== 0)
+    return result("claude", "failed", `plugin install failed: ${lastLines(r)}`);
+  return result("claude", "ok", `installed ${CLAUDE_PLUGIN}. Restart Claude Code`);
+}
+
+function uninstallClaude() {
+  if (!onPath("claude")) return result("claude", "skipped", "claude CLI not found");
+  if (!claudePlugin())
+    return result("claude", "ok", `${CLAUDE_PLUGIN} is not installed`);
+  const r = run("claude", ["plugin", "uninstall", CLAUDE_PLUGIN]);
+  if (r.status !== 0)
+    return result("claude", "failed", `plugin uninstall failed: ${lastLines(r)}`);
+  // The marketplace stays, because other plugins can come from it.
+  return result("claude", "ok", `uninstalled ${CLAUDE_PLUGIN}`);
+}
+
+// ---------------------------------------------------------------------------
+// GitHub Copilot
+// ---------------------------------------------------------------------------
+
+/** A shell word for the path. A path in the home folder starts with $HOME. */
+function shellPath(file) {
+  const home = os.homedir();
+  const escape = (s) => s.replace(/["\\$`]/g, "\\$&");
+  if (file.startsWith(home + path.sep))
+    return `"$HOME/${escape(file.slice(home.length + 1))}"`;
+  return `"${escape(file)}"`;
+}
+
+// Copilot CLI denies the tool call when a preToolUse hook fails. A project hooks
+// file can be in a repo where the user has no launcher, so a missing launcher
+// gives a warning and exit 0.
+const FAIL_SAFE =
+  '[ -f "$1" ] && exec sh "$@"; echo "agent-guards: launcher not found: $1. Run agent-guards install copilot." >&2';
+
+export function copilotHooks(launcher = path.join(copilotLauncherDir(), "launch.sh")) {
+  const hook = (args) => ({
+    type: "command",
+    command: `sh -c '${FAIL_SAFE}' sh ${shellPath(launcher)} ${args}`,
+    cwd: ".",
+    timeoutSec: 10,
+  });
+  return {
+    version: 1,
+    hooks: {
+      sessionStart: [hook("session-start")],
+      preToolUse: [hook("agentignore"), hook("secretmask pre")],
+      postToolUse: [hook("secretmask post")],
+    },
+  };
+}
+
+const isNpxPath = (dir) => dir.split(path.sep).includes("_npx");
+
+function installCopilot({ project, cwd }) {
+  const root = packageRoot();
+  if (isNpxPath(root)) {
+    return result(
+      "copilot",
+      "failed",
+      `the package runs from an npx cache (${root}), which can be removed at any time. ` +
+        `Run "npm i -g ${PACKAGE_NAME}" first, then "agent-guards install copilot"`,
+    );
+  }
+  if (!project && !onPath("copilot") && !fs.existsSync(copilotHome()))
+    return result("copilot", "skipped", `copilot CLI not found and ${copilotHome()} does not exist`);
+
+  const target = project ? path.join(cwd, PROJECT_HOOKS_FILE) : copilotHooksFile();
+  try {
+    const launcherDir = copilotLauncherDir();
+    const launcher = path.join(launcherDir, "launch.sh");
+    writeFileIfChanged(
+      launcher,
+      fs.readFileSync(path.join(root, "adapters", "copilot", "launch.sh"), "utf8"),
+      0o755,
+    );
+    writeFileIfChanged(path.join(launcherDir, "package-root"), `${root}\n`);
+    writeFileIfChanged(target, `${JSON.stringify(copilotHooks(launcher), null, 2)}\n`);
+  } catch (err) {
+    return result("copilot", "failed", writeError(err));
+  }
+  return result("copilot", "ok", `wrote ${target}`);
+}
+
+function uninstallCopilot({ project, cwd }) {
+  const targets = project
+    ? [path.join(cwd, PROJECT_HOOKS_FILE)]
+    : [copilotHooksFile(), copilotLauncherDir()];
+  const found = targets.filter((t) => fs.existsSync(t));
+  if (!found.length) return result("copilot", "ok", "not installed");
+  try {
+    for (const t of found) fs.rmSync(t, { recursive: true, force: true });
+  } catch (err) {
+    return result("copilot", "failed", `${err.code ?? "ERROR"}: cannot remove ${err.path ?? ""}`);
+  }
+  const note = project
+    ? ""
+    : `. Projects with ${PROJECT_HOOKS_FILE} need "agent-guards uninstall copilot --project"`;
+  return result("copilot", "ok", `removed ${found.join(", ")}${note}`);
+}
+
+// ---------------------------------------------------------------------------
+// OpenCode
+// ---------------------------------------------------------------------------
+
+export function opencodeConfigDir() {
+  const xdg = process.env.XDG_CONFIG_HOME;
+  return xdg && path.isAbsolute(xdg)
+    ? path.join(xdg, "opencode")
+    : path.join(os.homedir(), ".config", "opencode");
+}
+
+const pluginName = (entry) =>
+  typeof entry === "string" ? entry : Array.isArray(entry) ? String(entry[0] ?? "") : "";
+
+export const isOurPlugin = (entry) => {
+  const name = pluginName(entry);
+  return name === PACKAGE_NAME || name.startsWith(`${PACKAGE_NAME}@`);
+};
+
+/**
+ * Reads the global OpenCode config. A file with comments does not parse as JSON.
+ * Such a file is not edited, so that its comments stay.
+ */
+export function readOpencodeConfig() {
+  const dir = opencodeConfigDir();
+  const file = path.join(dir, "opencode.json");
+  const jsonc = path.join(dir, "opencode.jsonc");
+  if (!fs.existsSync(file) && fs.existsSync(jsonc))
+    return { file: jsonc, error: "the file is JSONC" };
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return { file, config: null };
+    return { file, error: err.code ?? err.message };
+  }
+  try {
+    const config = JSON.parse(text);
+    if (!config || typeof config !== "object" || Array.isArray(config))
+      return { file, error: "the file is not a JSON object" };
+    return { file, config };
+  } catch {
+    return { file, error: "the file has comments or is not valid JSON" };
+  }
+}
+
+function installOpencode() {
+  const dir = opencodeConfigDir();
+  if (!onPath("opencode") && !fs.existsSync(dir))
+    return result("opencode", "skipped", `opencode not found and ${dir} does not exist`);
+  const { file, config, error } = readOpencodeConfig();
+  if (error)
+    return result("opencode", "skipped", `${file} not changed: ${error}. Add this line to it: ${OPENCODE_LINE}`);
+  const next = config ?? { $schema: "https://opencode.ai/config.json" };
+  // OpenCode reads the "plugin" key. Keep "plugins" only when the file uses it.
+  const key = Array.isArray(next.plugin)
+    ? "plugin"
+    : Array.isArray(next.plugins)
+      ? "plugins"
+      : "plugin";
+  if (next[key] !== undefined && !Array.isArray(next[key]))
+    return result("opencode", "skipped", `${file} not changed: "${key}" is not a list. Add this line to it: ${OPENCODE_LINE}`);
+  const list = next[key] ?? [];
+  if (list.some(isOurPlugin)) return result("opencode", "ok", `already in ${file}`);
+  next[key] = [...list, PACKAGE_NAME];
+  try {
+    writeFileIfChanged(file, `${JSON.stringify(next, null, 2)}\n`);
+  } catch (err) {
+    return result("opencode", "failed", writeError(err));
+  }
+  return result("opencode", "ok", `added ${PACKAGE_NAME} to ${file}`);
+}
+
+function uninstallOpencode() {
+  const { file, config, error } = readOpencodeConfig();
+  if (error)
+    return result("opencode", "skipped", `${file} not changed: ${error}. Remove ${PACKAGE_NAME} from its plugin list`);
+  if (!config) return result("opencode", "ok", "not installed");
+  let changed = false;
+  for (const key of ["plugin", "plugins"]) {
+    if (!Array.isArray(config[key])) continue;
+    const kept = config[key].filter((entry) => !isOurPlugin(entry));
+    if (kept.length !== config[key].length) {
+      config[key] = kept;
+      changed = true;
+    }
+  }
+  if (!changed) return result("opencode", "ok", "not installed");
+  try {
+    writeFileIfChanged(file, `${JSON.stringify(config, null, 2)}\n`);
+  } catch (err) {
+    return result("opencode", "failed", writeError(err));
+  }
+  return result("opencode", "ok", `removed ${PACKAGE_NAME} from ${file}`);
+}
+
+// ---------------------------------------------------------------------------
+// Pi
+// ---------------------------------------------------------------------------
+
+export function piSettingsFile() {
+  const dir = process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), ".pi", "agent");
+  return path.join(dir, "settings.json");
+}
+
+export function piPackageInstalled() {
+  try {
+    const settings = JSON.parse(fs.readFileSync(piSettingsFile(), "utf8"));
+    return (settings?.packages ?? []).some((p) => {
+      const source = typeof p === "string" ? p : p?.source;
+      return source === PI_SOURCE || String(source ?? "").startsWith(`${PI_SOURCE}@`);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function installPi() {
+  if (!onPath("pi")) return result("pi", "skipped", "pi CLI not found");
+  if (piPackageInstalled()) return result("pi", "ok", `${PI_SOURCE} is already installed`);
+  const r = run("pi", ["install", PI_SOURCE]);
+  if (r.status !== 0) return result("pi", "failed", `pi install failed: ${lastLines(r)}`);
+  return result("pi", "ok", `installed ${PI_SOURCE}`);
+}
+
+function uninstallPi() {
+  if (!onPath("pi")) return result("pi", "skipped", "pi CLI not found");
+  if (!piPackageInstalled()) return result("pi", "ok", "not installed");
+  const r = run("pi", ["remove", PI_SOURCE]);
+  if (r.status !== 0) return result("pi", "failed", `pi remove failed: ${lastLines(r)}`);
+  return result("pi", "ok", `removed ${PI_SOURCE}`);
+}
+
+// ---------------------------------------------------------------------------
+// Entry points
+// ---------------------------------------------------------------------------
+
+const ACTIONS = {
+  install: { claude: installClaude, copilot: installCopilot, opencode: installOpencode, pi: installPi },
+  uninstall: {
+    claude: uninstallClaude,
+    copilot: uninstallCopilot,
+    opencode: uninstallOpencode,
+    pi: uninstallPi,
+  },
+};
+
+async function apply(action, tool, { project = false, cwd = process.cwd() } = {}) {
+  if (project && tool !== "copilot")
+    return result(tool, "skipped", "--project is only for copilot");
+  try {
+    return ACTIONS[action][tool]({ project, cwd });
+  } catch (err) {
+    return result(tool, "failed", err?.message ?? String(err));
+  }
+}
+
+/** @returns {Promise<{ tool: string, status: "ok" | "skipped" | "failed", message: string }>} */
+export const install = (tool, options) => apply("install", tool, options);
+export const uninstall = (tool, options) => apply("uninstall", tool, options);
+
+/** Runs the action for one tool or for "all". Returns one result for each tool. */
+export async function runAction(action, target, options = {}) {
+  const tools = target === "all" ? TOOLS : [target];
+  const results = [];
+  for (const tool of tools) results.push(await apply(action, tool, options));
+  return results;
+}

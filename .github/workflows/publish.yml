@@ -1,0 +1,44 @@
+name: Publish
+
+# Push a tag "<package>@v<version>", for example "agent-guards@v0.1.0".
+# The workflow tests and publishes only the package in packages/<package>.
+on:
+  push:
+    tags:
+      - "*@v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Read the tag
+        id: tag
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          name="${tag%@v*}"
+          version="${tag##*@v}"
+          dir="packages/${name}"
+          if [ ! -f "${dir}/package.json" ]; then
+            echo "No package for tag ${tag}: ${dir}/package.json is missing" >&2
+            exit 1
+          fi
+          actual=$(node -p "require('./${dir}/package.json').version")
+          if [ "${actual}" != "${version}" ]; then
+            echo "Tag version ${version} does not match ${dir}/package.json version ${actual}" >&2
+            exit 1
+          fi
+          echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm test --workspace "${{ steps.tag.outputs.dir }}"
+      - run: npm publish --workspace "${{ steps.tag.outputs.dir }}" --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

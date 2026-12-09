@@ -1,0 +1,64 @@
+{
+  "name": "@sonht1109/agent-guards",
+  "version": "0.1.0",
+  "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model. For Claude Code, GitHub Copilot, OpenCode, and Pi.",
+  "type": "module",
+  "license": "MIT",
+  "author": "sonht1109",
+  "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-guards#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sonht1109/agent-plugins.git",
+    "directory": "packages/agent-guards"
+  },
+  "bugs": "https://github.com/sonht1109/agent-plugins/issues",
+  "keywords": [
+    "pi-package",
+    "opencode-plugin",
+    "claude-code",
+    "copilot",
+    "agentignore",
+    "secretmask",
+    "secrets",
+    "security"
+  ],
+  "bin": {
+    "agent-guards": "bin/agent-guards.mjs"
+  },
+  "exports": {
+    ".": "./adapters/opencode/index.ts",
+    "./pi": "./adapters/pi/index.ts",
+    "./claude/*": "./adapters/claude/*.mjs",
+    "./copilot/*": "./adapters/copilot/*.mjs",
+    "./agentignore": "./core/agentignore/engine.mjs",
+    "./secretmask": "./core/secretmask/engine.mjs",
+    "./secretmask/hook": "./core/secretmask/hook.mjs",
+    "./paths": "./core/paths.mjs",
+    "./rule": "./core/rule.mjs",
+    "./package.json": "./package.json"
+  },
+  "pi": {
+    "extensions": [
+      "./adapters/pi/index.ts"
+    ]
+  },
+  "files": [
+    ".claude-plugin",
+    "adapters",
+    "bin",
+    "cli",
+    "core",
+    "examples",
+    "hooks",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test \"test/**/*.test.mjs\" \"test/**/*.test.ts\""
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

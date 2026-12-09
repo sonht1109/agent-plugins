@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+// agent-guards CLI: set up and check the guards for each agent tool.
+import * as fs from "node:fs";
+import { doctor } from "../cli/doctor.mjs";
+import { init } from "../cli/init.mjs";
+import { runAction, TOOLS } from "../cli/install.mjs";
+
+const USAGE = `Usage:
+  agent-guards init
+  agent-guards install   <${TOOLS.join("|")}|all> [--project]
+  agent-guards uninstall <${TOOLS.join("|")}|all> [--project]
+  agent-guards doctor
+  agent-guards --version
+
+--project is only for copilot: it writes .github/hooks/agent-guards.json in the
+current folder (for VS Code).`;
+
+async function main(argv) {
+  const flags = argv.filter((a) => a.startsWith("-"));
+  const [cmd, target] = argv.filter((a) => !a.startsWith("-"));
+
+  if (flags.includes("--version") || flags.includes("-v")) {
+    const pkg = new URL("../package.json", import.meta.url);
+    console.log(JSON.parse(fs.readFileSync(pkg, "utf8")).version);
+    return 0;
+  }
+  if (flags.includes("--help") || flags.includes("-h")) {
+    console.log(USAGE);
+    return 0;
+  }
+  if (!cmd) {
+    console.error(USAGE);
+    return 1;
+  }
+
+  if (cmd === "init") {
+    let code = 0;
+    for (const r of init()) {
+      console.log(`${r.status.padEnd(7)} ${r.file}${r.error ? ` (${r.error})` : ""}`);
+      if (r.status === "failed") code = 1;
+    }
+    return code;
+  }
+
+  if (cmd === "install" || cmd === "uninstall") {
+    if (!target || (target !== "all" && !TOOLS.includes(target))) {
+      console.error(USAGE);
+      return 1;
+    }
+    const results = await runAction(cmd, target, { project: flags.includes("--project") });
+    for (const r of results) console.log(`${r.tool.padEnd(8)} ${r.status.padEnd(7)} ${r.message}`);
+    return results.some((r) => r.status === "failed") ? 1 : 0;
+  }
+
+  if (cmd === "doctor") {
+    const { lines, warnings } = doctor();
+    console.log(lines.join("\n"));
+    if (warnings.length) {
+      console.log("\nWarnings");
+      for (const w of warnings) console.log(`  - ${w}`);
+    }
+    return 0;
+  }
+
+  console.error(USAGE);
+  return 1;
+}
+
+process.exitCode = await main(process.argv.slice(2));

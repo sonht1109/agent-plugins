@@ -1,0 +1,18 @@
+{
+  "name": "agent-guards",
+  "version": "0.1.0",
+  "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",
+  "author": {
+    "name": "sonht1109"
+  },
+  "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-guards",
+  "repository": "https://github.com/sonht1109/agent-plugins",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "secrets",
+    "hooks",
+    "agentignore",
+    "secretmask"
+  ]
+}

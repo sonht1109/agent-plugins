@@ -1,0 +1,147 @@
+# @sonht1109/agent-guards
+
+Two guards for coding agents, in one package:
+
+- **agentignore** blocks agent tool calls on protected files and folders. The rules are in `.agentignore` files, with gitignore syntax.
+- **secretmask** hides secrets from the model. It puts a placeholder like `__SECRET_PASSWORD_VALUE_1a2b3c4d5e6f__` in place of each secret in tool output, and puts the real value back before a tool runs.
+
+It works with Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
+
+This is a guard, not a sandbox. It does not catch obfuscated access, for example a path built at runtime or an exotic interpreter.
+
+## Install
+
+Install the CLI one time, then set up each tool:
+
+```sh
+npm i -g @sonht1109/agent-guards
+agent-guards init            # create the global config files
+agent-guards install all     # or: claude | copilot | opencode | pi
+agent-guards doctor          # check the setup
+```
+
+`install` skips a tool that is not installed. You can run it again at any time. If one tool fails, the other tools still install, and the exit code is 1.
+
+| Tool | What `install` does | Manual setup |
+| --- | --- | --- |
+| Claude Code | Adds the `agent-plugins` marketplace and installs the `agent-guards` plugin | `claude plugin marketplace add sonht1109/agent-plugins` then `claude plugin install agent-guards@agent-plugins` |
+| GitHub Copilot CLI | Writes `~/.copilot/hooks/agent-guards.json` (or `$COPILOT_HOME/hooks/`) and a launcher in `~/.copilot/hooks/agent-guards/` | - |
+| VS Code Copilot | `agent-guards install copilot --project` writes `.github/hooks/agent-guards.json` in the current folder | - |
+| OpenCode | Adds `@sonht1109/agent-guards` to the `plugin` list in `~/.config/opencode/opencode.json` | Add `"plugin": ["@sonht1109/agent-guards"]` |
+| Pi | Runs `pi install npm:@sonht1109/agent-guards` | Same command |
+
+Notes:
+
+- The Copilot hooks run the package from its install folder. Do not install from `npx`, because the npx cache can be removed. `install copilot` refuses an npx path.
+- If you move or remove the package, the Copilot launcher prints a warning and lets the call continue. Run `agent-guards install copilot` again.
+- You can commit `.github/hooks/agent-guards.json`. It runs the launcher in the home folder of each user. If a user has no launcher, each hook prints a warning and lets the call continue. That user has no guard until they run `agent-guards install copilot`.
+- If `opencode.json` has comments or is not valid JSON, `install opencode` does not change it. It prints the line to add.
+- `agent-guards uninstall <tool|all> [--project]` removes only the entries of this package. The Claude Code marketplace stays.
+
+## Config
+
+| What | Path | Override |
+| --- | --- | --- |
+| Config dir | `~/.config/agent-guards/` | `$AGENT_GUARDS_CONFIG_DIR`, else `$XDG_CONFIG_HOME/agent-guards/` |
+| Global agentignore rules | `<config dir>/.agentignore` | - |
+| secretmask config | first file that exists: `$SECRETMASK_CONFIG`, `./secretmask.config.json` in the project, `<config dir>/secretmask.config.json` | `$SECRETMASK_CONFIG` |
+| secretmask state (real values) | `~/.cache/agent-guards/secretmask/` (mode 700, files 600) | `$SECRETMASK_STATE_DIR`, else `$XDG_CACHE_HOME/agent-guards/secretmask/` |
+
+`agent-guards init` copies the examples from [`examples/`](examples) into the config dir. It does not change a file that exists.
+
+A project `secretmask.config.json` holds your keywords. Do not commit it. `agent-guards doctor` warns when git tracks it or does not ignore it.
+
+## agentignore
+
+Rules come from these files, from low to high precedence:
+
+1. Built-in defaults: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.ssh/`, `.aws/`, and others. See [`examples/.agentignore.example`](examples/.agentignore.example).
+2. The global `.agentignore`. Its patterns are relative to `$HOME`.
+3. A `.agentignore` in each folder from the root down to the working folder. Each one is relative to its own folder.
+
+```text
+secrets/creds.json          pattern; a pattern with "/" is anchored, without "/" it matches at any depth
+*.pem
+/etc/shadow                 absolute path
+~/notes/                    home-relative path; a trailing "/" matches only folders
+build/   : write            ops tag: read | write | both (default: both)
+!public/key.pem             exception; the last matching line wins
+%recursive=off              turn off the recursive-read check
+# comment
+```
+
+The guard also stops a recursive read (`grep -r`, `rg`, `tar`, a search tool) of a folder that holds a protected file.
+
+### Self-protection
+
+The agent cannot change or remove the guard files. These paths are always protected, and a `!` line cannot remove the protection:
+
+- The package folder (write). The guard finds it from the real path of its own file, so a symlinked install is covered too.
+- Each `.agentignore` file, also one that does not exist yet (write).
+- The global `secretmask.config.json` and the secretmask state dir (read and write).
+- The Copilot launcher: `~/.copilot/hooks/agent-guards/` and `~/.copilot/hooks/agent-guards.json` (write).
+
+A shell command that removes, moves, or changes the mode of a parent folder of a write-protected path above is also blocked, for example `rm -rf ~/.config` or `mv ~/.copilot/hooks x`. If the package is in a project `node_modules`, this also blocks `rm -rf node_modules` in that project.
+
+This protection covers files only. The agent can still run commands that turn the guard off, for example `agent-guards uninstall`, `claude plugin disable`, or `pi remove`, and it can edit the tool configs (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.pi/agent/settings.json`). Use the permission settings of your tool to block these commands if you need to.
+
+## secretmask
+
+Built-in rules for well-known credentials are always on: cloud keys, API tokens, private keys, JWTs, passwords in URLs, `password=...` values, and others. A config cannot turn them off.
+
+The config adds your own rules. They work only when `"enabled": true`:
+
+```json
+{
+  "enabled": true,
+  "block_unknown_placeholders": true,
+  "session": { "ttl": "12h", "max_mappings": 100000 },
+  "patterns": {
+    "keywords": [{ "value": "my-internal-word", "category": "INTERNAL" }],
+    "regex": [{ "pattern": "acct-[0-9]{8}", "category": "ACCOUNT" }],
+    "builtin": ["email", "uuid"],
+    "exclude": ["a-value-to-keep"]
+  }
+}
+```
+
+- Placeholders have the form `__SECRET_<CATEGORY>_<12 hex chars>__`. The same value at the same place gets the same placeholder again.
+- Before a tool runs, the guard puts the real values back. If a placeholder is not known (it expired, or it comes from another session) and `block_unknown_placeholders` is on, the call is denied. The agent must read the source again.
+- Placeholders with the old `__VG_` prefix are always denied. They are never restored.
+- The agent gets a short rule that explains placeholders: at session start (Claude Code, Copilot), in the system prompt (OpenCode, Pi).
+
+What each tool supports:
+
+| Tool | Mask tool output | Mask history | Restore tool input | Restore the reply |
+| --- | --- | --- | --- | --- |
+| Claude Code | yes | - | yes | - |
+| Copilot CLI | yes | - | yes | - |
+| VS Code Copilot | no (VS Code cannot replace a tool result) | - | yes | - |
+| OpenCode | yes (history) | yes | yes | yes |
+| Pi | yes | yes | yes | no |
+
+## Failure behavior
+
+| Failure | Result |
+| --- | --- |
+| The agentignore check fails | The error goes to stderr. The call continues |
+| secretmask cannot restore placeholders | The call is denied if its input has `__SECRET_` or `__VG_`. Else it continues |
+| secretmask cannot mask the output | The output passes through without masking |
+| The Copilot launcher cannot find the package | A warning on stderr. The call continues |
+| A Copilot hook cannot find the launcher | A warning on stderr. The call continues |
+
+## Known limits
+
+- Windows is not supported. The hooks use `sh`.
+- Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, the guards run twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.
+- Pi: the output of a user `!command` (`bashExecution` messages) is not masked before it goes to the model.
+- The shell check reads the command words. It does not expand variables, so `rm -rf $HOME/.config` is not blocked.
+- A Claude Code or Copilot hook runs a new process for each tool call. The secretmask state is kept in the state dir between calls.
+
+## Credits
+
+secretmask is based on its first version, [opencode-vibeguard](https://github.com/inkdust2021/opencode-vibeguard) (MIT).
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

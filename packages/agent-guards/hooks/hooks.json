@@ -1,0 +1,48 @@
+{
+  "description": "agent-guards: agentignore blocks protected paths; secretmask masks secrets in tool output and restores them in tool input.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/session-start.mjs\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Glob|Grep|Read|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/agentignore.mjs\"",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/secretmask.mjs\" pre",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/secretmask.mjs\" post",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+// Run: node --test test/cli/doctor.test.mjs
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import path from "node:path";
+import { afterEach, test } from "node:test";
+import { sandbox } from "./helpers.mjs";
+
+const KEYWORD = "fixture-keyword-value-1234";
+let box;
+afterEach(() => box?.cleanup());
+
+const git = (cwd, ...args) => {
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+};
+
+/** A git repo with a project secretmask config. `setup` makes it tracked, ignored, or neither. */
+function repoWithConfig(setup) {
+  box = sandbox();
+  git(box.cwd, "init", "-q");
+  fs.writeFileSync(
+    path.join(box.cwd, "secretmask.config.json"),
+    JSON.stringify({
+      enabled: true,
+      patterns: { keywords: [{ value: KEYWORD, category: "TEST" }], exclude: [KEYWORD] },
+    }),
+  );
+  setup(box.cwd);
+  return box.run(["doctor"]);
+}
+
+for (const [name, setup, warning] of [
+  ["tracked", (cwd) => git(cwd, "add", "secretmask.config.json"), /is tracked by git/],
+  ["not ignored", () => {}, /is not ignored by git/],
+  [
+    "ignored",
+    (cwd) => fs.writeFileSync(path.join(cwd, ".gitignore"), "secretmask.config.json\n"),
+    null,
+  ],
+]) {
+  test(`project config ${name}: ${warning ? "warns" : "no warning"}, and no keyword values`, () => {
+    const r = repoWithConfig(setup);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /secretmask config: .*secretmask\.config\.json/);
+    assert.match(r.stdout, /keywords: 1, regex: 0, builtin: 0, exclude: 1/);
+    if (warning) assert.match(r.stdout, warning);
+    else assert.doesNotMatch(r.stdout, /leak its keywords/);
+    assert.ok(!r.stdout.includes(KEYWORD) && !r.stderr.includes(KEYWORD));
+  });
+}
+
+test("shows the version and the state of each tool", () => {
+  box = sandbox(["claude", "pi"]);
+  fs.mkdirSync(path.join(box.home, ".copilot"));
+  fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
+  assert.equal(box.run(["install", "all"]).status, 0);
+  // A launcher that points to a removed package.
+  fs.writeFileSync(path.join(box.home, ".copilot/hooks/agent-guards/package-root"), "/no/such/dir\n");
+
+  const r = box.run(["doctor"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^agent-guards \d+\.\d+\.\d+/);
+  assert.match(r.stdout, /claude: plugin installed/);
+  assert.match(r.stdout, /copilot: user hooks: .*broken/);
+  assert.match(r.stdout, /opencode: plugin in /);
+  assert.match(r.stdout, /pi: package installed/);
+  assert.match(r.stdout, /Run "agent-guards install copilot" again/);
+  assert.match(r.stdout, /Run "agent-guards init"/);
+
+  // A disabled plugin is reported, and install enables it again.
+  const plugins = path.join(box.base, "state", "plugins.json");
+  const list = JSON.parse(fs.readFileSync(plugins, "utf8"));
+  fs.writeFileSync(plugins, JSON.stringify(list.map((p) => ({ ...p, enabled: false }))));
+  const disabled = box.run(["doctor"]);
+  assert.match(disabled.stdout, /claude: plugin installed \(disabled\)/);
+  assert.match(disabled.stdout, /plugin is disabled, so no guard runs/);
+  const enable = box.run(["install", "claude"]);
+  assert.equal(enable.status, 0, enable.stdout);
+  assert.match(enable.stdout, /enabled agent-guards@agent-plugins/);
+  assert.ok(box.calls().includes("claude plugin enable agent-guards@agent-plugins --scope user"));
+  assert.match(box.run(["doctor"]).stdout, /claude: plugin installed(?! \()/);
+});
