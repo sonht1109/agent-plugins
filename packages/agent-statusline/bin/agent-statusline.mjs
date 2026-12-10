@@ -8,14 +8,14 @@ import { sampleInput } from "../cli/sample.mjs";
 import { statusline } from "../core/statusline.mjs";
 
 const USAGE = `Usage:
-  agent-statusline init [--preset <name>] [--from-pi [file]] [--force]
+  agent-statusline init [--preset <name>] [--force]
   agent-statusline install   <${TOOLS.join("|")}|all> [--force]
   agent-statusline uninstall <${TOOLS.join("|")}|all>
   agent-statusline preview [--input <file.json>]
   agent-statusline doctor
   agent-statusline --version
 
-init      Create the config file. --from-pi copies your pi-footer config.
+init      Create the config file from a preset (default: default).
 install   Set statusLine in the Claude Code settings. --force replaces another
           statusLine and saves it, so uninstall can put it back.
 preview   Show the statusline for sample data in the current folder.`;
@@ -43,7 +43,7 @@ function parseArgs(argv, withValue) {
 }
 
 async function main(argv) {
-  const { words, flags } = parseArgs(argv, ["preset", "from-pi", "input"]);
+  const { words, flags } = parseArgs(argv, ["preset", "input"]);
   const [cmd, target] = words;
 
   if (flags.version || flags.v) {
@@ -58,8 +58,6 @@ async function main(argv) {
 
   if (cmd === "init") {
     const r = init({
-      fromPi: Boolean(flags["from-pi"]),
-      piFile: typeof flags["from-pi"] === "string" ? flags["from-pi"] : undefined,
       preset: typeof flags.preset === "string" ? flags.preset : undefined,
       force: Boolean(flags.force),
     });

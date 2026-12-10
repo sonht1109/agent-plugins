@@ -130,7 +130,7 @@ test("install: refused when the package runs from an npx cache", () => {
   assert.equal(fs.existsSync(s.settings), false);
 });
 
-test("init: default preset, existing file, --preset, --from-pi", () => {
+test("init: default preset, existing file, --preset", () => {
   const s = sandbox();
   const made = s.cli("init");
   assert.equal(made.status, 0);
@@ -142,12 +142,4 @@ test("init: default preset, existing file, --preset, --from-pi", () => {
   const unknown = s.cli("init", "--preset", "nope", "--force");
   assert.equal(unknown.status, 1);
   assert.match(unknown.stdout, /unknown preset/);
-
-  const pi = path.join(s.base, "pi-footer.json");
-  fs.writeFileSync(pi, '{"version":1,"lines":[[{"type":"model"}]]}');
-  assert.equal(s.cli("init", "--from-pi", pi, "--force").status, 0);
-  assert.equal(fs.readFileSync(s.config, "utf8"), '{"version":1,"lines":[[{"type":"model"}]]}\n');
-  const missing = s.cli("init", "--from-pi", path.join(s.base, "none.json"), "--force");
-  assert.equal(missing.status, 1);
-  assert.match(missing.stdout, /not found/);
 });

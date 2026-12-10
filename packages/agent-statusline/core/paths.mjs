@@ -36,11 +36,6 @@ export function claudeSettingsFile(env = process.env) {
   return path.join(dir, "settings.json");
 }
 
-export function piFooterFile(env = process.env) {
-  if (env.PI_FOOTER_CONFIG) return path.resolve(env.PI_FOOTER_CONFIG);
-  return path.join(os.homedir(), ".pi", "agent", "extensions", "pi-footer.json");
-}
-
 /** The real path of the package folder. */
 export function packageRoot() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

@@ -1,12 +1,31 @@
 # agent-statusline
 
-A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline). It uses the config format and the widgets of [pi-footer](https://github.com/wobondar/pi-footer), so you can use the same layout in pi and in Claude Code.
+A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline). The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
 
-- Same config format as pi-footer (version 1). Copy your pi config with one command.
 - About 50 widgets: model, effort, context, tokens, cost, time, git, rate limits, PR, worktree, and more.
 - Presets: `default`, `compact`, `powerline`, `powerline-bright`, `powerline-blocks`, `powerline-mono`, `git-heavy`, `pi-footer`.
 - No dependencies. Plain Node.js. A run takes about as long as a small hand-written statusline script.
 - Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/).
+
+## Default preview
+
+With no config file, the `default` preset shows one line (sample data, colors not shown):
+
+```text
+󰚩 anthropic/Opus 5.5 • 󰈈 high • 󰍛 45.2k •  main •  (+12,-3) • 󱐋 $0.4321 • 󱎫 1h 5m
+```
+
+| Part | Widget |
+| --- | --- |
+| `anthropic/Opus 5.5` | `model-provider` |
+| `high` | `thinking-level` |
+| `45.2k` | `context-length` (tokens in the current context) |
+| `main` | `git-branch` |
+| `(+12,-3)` | `git-diff` (lines added and removed since HEAD) |
+| `$0.4321` | `cost` |
+| `1h 5m` | `total-time` |
+
+Run `agent-statusline preview` to see it with colors in your terminal.
 
 ## Install
 
@@ -18,12 +37,10 @@ agent-statusline install claude
 
 Do not run it with `npx`. The `statusLine` command points to the installed files, and the npx cache can be removed at any time.
 
-Other ways to create the config:
+To start from another preset:
 
 ```sh
-agent-statusline init --from-pi           # copy ~/.pi/agent/extensions/pi-footer.json
-agent-statusline init --from-pi <file>    # copy another pi-footer config
-agent-statusline init --preset powerline  # start from a preset
+agent-statusline init --preset powerline
 ```
 
 `init` does not replace an existing config. Add `--force` to replace it.
@@ -34,7 +51,7 @@ If `statusLine` is already set in your Claude Code settings, `install claude` st
 
 | Command | What it does |
 | --- | --- |
-| `init [--preset <name>] [--from-pi [file]] [--force]` | Create the config file |
+| `init [--preset <name>] [--force]` | Create the config file from a preset |
 | `install claude [--force]` | Set `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) |
 | `uninstall claude` | Remove our `statusLine`, or put the old one back |
 | `preview [--input <file.json>]` | Show the statusline for sample data (or your own input) in the current folder |
@@ -50,7 +67,7 @@ The config file is the first one of:
 
 When there is no config file, the `default` preset is used. When the file is not valid JSON, the `default` preset is also used, and `doctor` shows the error.
 
-The format is the pi-footer format. See [`examples/config.json.example`](examples/config.json.example) and the [pi-footer README](https://github.com/wobondar/pi-footer#readme). Differences:
+See [`examples/config.json.example`](examples/config.json.example). The format is based on the pi-footer format (version 1), so the [pi-footer README](https://github.com/wobondar/pi-footer#readme) is a good reference for the widget options. Differences:
 
 - `iconMode` is read but ignored. Icons are always Nerd Font icons. Set `raw: true` or an `icon` text on a widget to change its icon, or set `minimalist: true` to hide all icons.
 - `pi:<color>` colors (for example `pi:dim`) show as fixed ANSI colors. `doctor` shows the map.
