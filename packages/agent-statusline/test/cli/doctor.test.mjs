@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { doctor } from "../../cli/doctor.mjs";
+import { doctor, FONT_GLYPHS } from "../../cli/doctor.mjs";
 import { tempDir } from "../helpers.mjs";
 
 function sandbox({ config, statusLine }) {
@@ -63,4 +63,5 @@ test("doctor: no warnings for a clean setup", () => {
   const { lines, warnings } = doctor({ env, runs: 1 });
   assert.deepEqual(warnings, []);
   assert.ok(lines.some((l) => l.startsWith("config") && l.endsWith(": ok")));
+  assert.ok(lines.some((l) => l.startsWith("font") && FONT_GLYPHS.every((g) => l.includes(g))));
 });

@@ -5,7 +5,8 @@ A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/status
 - About 50 widgets: model, effort, context, tokens, cost, time, git, rate limits, PR, worktree, and more.
 - 8 presets. See [Presets](#presets).
 - No dependencies. Plain Node.js. A run takes about as long as a small hand-written statusline script.
-- Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/).
+- A terminal UI to edit the config, with a live preview. See [Edit the config in a terminal UI](#edit-the-config-in-a-terminal-ui).
+- Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/) (v3 or later). Run `agent-statusline doctor` to check it.
 
 > **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
 
@@ -29,7 +30,7 @@ Run `agent-statusline preview` to see it with colors in your terminal.
 
 ## Presets
 
-Create the config from a preset with `agent-statusline init --preset <name>`. Each image shows sample data in a terminal with a Nerd Font.
+Create the config from a preset with `agent-statusline init --preset <name>`, or select a preset in `agent-statusline config`. Each image shows sample data in a terminal with a Nerd Font.
 
 **`default`**: One line: model, effort, context, git, cost, time.
 
@@ -69,6 +70,7 @@ Create the config from a preset with `agent-statusline init --preset <name>`. Ea
 npm i -g @sonht1109/agent-statusline
 agent-statusline init                 # default preset
 agent-statusline install claude
+agent-statusline config               # optional: change the config in a terminal UI
 ```
 
 Do not run it with `npx`. The `statusLine` command points to the installed files, and the npx cache can be removed at any time.
@@ -92,7 +94,7 @@ If `statusLine` is already set in your Claude Code settings, `install claude` st
 | `uninstall claude` | Remove our `statusLine`, or put the old one back |
 | `preview [--input <file.json>]` | Show the statusline for sample data (or your own input) in the current folder |
 | `config` | Edit the config in a terminal UI, with a live preview |
-| `doctor` | Check the config, the settings, and the render time |
+| `doctor` | Check the config, the settings, and the render time. Show Nerd Font glyphs to check your font |
 
 ## Edit the config in a terminal UI
 
@@ -107,7 +109,18 @@ The UI edits the config file with keys and shows a live preview with sample data
 - Start again from a preset. The preview shows each preset before you apply it.
 - Change the global separator, minimalist mode, width mode, and color level.
 
-Keys: arrows to select and change, enter to open, esc to go back, ctrl+s to save. Each screen shows its keys at the bottom.
+Each screen shows its keys at the bottom. The main keys:
+
+| Key | What it does |
+| --- | --- |
+| ↑/↓ | Select |
+| ←/→ | Change the selected option |
+| enter | Open, edit, or apply |
+| esc | Go back. On the main screen, exit |
+| ctrl+s | Save (main screen) |
+| space | Turn the widget on or off (widgets screen) |
+| a / c / d | Add, clone, or delete (lines and widgets screens) |
+| w / s | Move up or down (lines and widgets screens) |
 
 Notes:
 
@@ -125,7 +138,7 @@ The config file is the first one of:
 2. `$XDG_CONFIG_HOME/agent-statusline/config.json`
 3. `~/.config/agent-statusline/config.json`
 
-When there is no config file, the `default` preset is used. When the file is not valid JSON, the `default` preset is also used, and `doctor` shows the error.
+Edit the file in a text editor, or with `agent-statusline config`. When there is no config file, the `default` preset is used. When the file is not valid JSON, the `default` preset is also used, and `doctor` shows the error.
 
 See [`examples/config.json.example`](examples/config.json.example). The format is based on the pi-footer format (version 1), so the [pi-footer README](https://github.com/wobondar/pi-footer#readme) is a good reference for the widget options. Differences:
 

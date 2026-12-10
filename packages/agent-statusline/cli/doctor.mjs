@@ -11,6 +11,10 @@ import { sampleInput } from "./sample.mjs";
 
 const COLOR_KEYS = ["fg", "bg", "warningFg", "warningBg", "dangerFg", "dangerBg"];
 
+// A program cannot read the terminal font, so the user checks these glyphs.
+// They are a powerline arrow, a Font Awesome icon, and a Material Design icon (Nerd Font v3 or later).
+export const FONT_GLYPHS = ["\u{e0b0}", "\u{f07c}", "\u{f035b}"];
+
 /** Warnings about the config: ignored icon mode, widgets with no data, unknown types, pi colors. */
 export function configWarnings(config) {
   const warnings = [];
@@ -59,6 +63,7 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
   const warnings = [];
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   lines.push(`agent-statusline ${pkg.version}`);
+  lines.push(`font      ${FONT_GLYPHS.join(" ")}  <- you must see 3 icons. Boxes or "?" mean no Nerd Font v3`);
 
   const file = configFile(env);
   const { config, source, error } = loadConfig(file);
