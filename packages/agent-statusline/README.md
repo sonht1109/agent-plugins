@@ -3,9 +3,11 @@
 A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline). The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
 
 - About 50 widgets: model, effort, context, tokens, cost, time, git, rate limits, PR, worktree, and more.
-- Presets: `default`, `compact`, `powerline`, `powerline-bright`, `powerline-blocks`, `powerline-mono`, `git-heavy`, `pi-footer`.
+- 8 presets. See [Presets](#presets).
 - No dependencies. Plain Node.js. A run takes about as long as a small hand-written statusline script.
 - Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/).
+
+> **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: an interactive config UI (`/footer`), widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
 
 ## Default preview
 
@@ -26,6 +28,63 @@ With no config file, the `default` preset shows one line (sample data, colors no
 | `1h 5m` | `total-time` |
 
 Run `agent-statusline preview` to see it with colors in your terminal.
+
+## Presets
+
+Create the config from a preset with `agent-statusline init --preset <name>`. Each preview uses sample data. Colors are not shown.
+
+**`default`**: One line: model, effort, context, git, cost, time.
+
+```text
+󰚩 anthropic/Opus 5.5 • 󰈈 high • 󰍛 45.2k •  main •  (+12,-3) • 󱐋 $0.4321 • 󱎫 1h 5m
+```
+
+**`compact`**: One short line with no separators.
+
+```text
+󰚩 Opus 5.5 󰈈 high  main 󰍛 22.6% 󱐋 $0.4321
+```
+
+**`powerline`**: One powerline line with colored blocks and a context bar.
+
+```text
+󰚩 anthropic/Opus 5.5  main 󰓹 ↑45.2k ↓1.2k 󰍛 [████░░░░░░░░░░░░] 45.2k/200k (23%) 󱎫 1h 5m
+```
+
+**`powerline-bright`**: Two powerline lines with text labels and bright colors.
+
+```text
+Model: Opus 5.5 Ctx: 45.2k  main (+12,-3) 1h 5m
+cwd: ~/projects/my-app Cost: $0.4321
+```
+
+**`powerline-blocks`**: Three powerline lines: model and git, token counts, context bar.
+
+```text
+Model: Opus 5.5 Ctx: 45.2k  main (+12,-3)
+In: 45.2k Out: 1.2k Cached: 45k Total: 46.4k
+Ctx [████░░░░░░░░░░░░] 45.2k/200k (23%)1h 5m
+```
+
+**`powerline-mono`**: Two powerline lines in gray tones.
+
+```text
+Model: Opus 5.5 Ctx: 45.2k  main (+12,-3)  my-app
+󰧚 Out: 1.2k 󰆼 Cached: 45k Total: 46.4k Ctx: 45.2k
+```
+
+**`git-heavy`**: One line with more git data: commit, file counts, ahead and behind.
+
+```text
+󰚩 anthropic/Opus 5.5 •  my-app •  main •  a1b2c3d •  +1 ±2 ?1 •  (+12,-3) • 󰦻 ↑0 ↓0
+```
+
+**`pi-footer`**: Two lines, the same layout as the pi footer. Dim colors.
+
+```text
+~/projects/my-app (main) • sample session
+↑45k ↓1.2k R45k CH99.6% $0.432 (sub) 22.6%/200k Opus 5.5 • high
+```
 
 ## Install
 
