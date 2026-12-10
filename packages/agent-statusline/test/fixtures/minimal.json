@@ -1,0 +1,14 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "workspace": { "current_dir": "/work/demo/app" },
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus 5.5" },
+  "context_window": {
+    "total_input_tokens": 0,
+    "total_output_tokens": 0,
+    "context_window_size": 200000,
+    "used_percentage": null,
+    "remaining_percentage": null,
+    "current_usage": null
+  },
+  "cost": { "total_cost_usd": 0, "total_duration_ms": 0 }
+}

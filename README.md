@@ -5,6 +5,7 @@ Plugins and guards for coding agents. Each folder in `packages/` is one npm pack
 | Package | npm | What it does |
 | --- | --- | --- |
 | [agent-guards](packages/agent-guards) | `@sonht1109/agent-guards` | `agentignore` blocks agent access to protected files. `secretmask` hides secrets from the model. For Claude Code, GitHub Copilot, OpenCode, and Pi. |
+| [agent-statusline](packages/agent-statusline) | `@sonht1109/agent-statusline` | A multi-line statusline for Claude Code, with the pi-footer config format and widgets. |
 
 ## Claude Code marketplace
 

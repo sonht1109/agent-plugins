@@ -1,0 +1,66 @@
+// One statusline run: Claude Code JSON in, text out.
+import * as fs from "node:fs";
+import { gitCommandsFor, loadConfig } from "./config.mjs";
+import { buildData } from "./data.mjs";
+import { EMPTY_GIT, getGitInfo, refreshInBackground } from "./git.mjs";
+import { cacheDir, configFile } from "./paths.mjs";
+import { renderLines } from "./render.mjs";
+
+export const BAD_INPUT = "agent-statusline: bad input";
+
+/**
+ * The terminal width, or undefined when it is not known.
+ * Claude Code reads stdout through a pipe, so try COLUMNS and then the controlling terminal.
+ */
+export async function terminalWidth(env) {
+  const columns = Number(env.COLUMNS);
+  if (Number.isInteger(columns) && columns > 0) return columns;
+  try {
+    const { default: tty } = await import("node:tty");
+    const stream = new tty.WriteStream(fs.openSync("/dev/tty", "w"));
+    const width = stream.columns;
+    stream.destroy();
+    return width > 0 ? width : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function hasFlex(config) {
+  return config.lines.some((line) => line.some((w) => w.enabled && w.type === "flex-separator"));
+}
+
+/**
+ * Never throws. Returns the text to print.
+ * Options: `env`, `now`, and `width` (when not given, it is found only if a flex-separator needs it).
+ */
+export async function statusline(stdinText, options = {}) {
+  const env = options.env ?? process.env;
+  const now = options.now ?? Date.now();
+  let input;
+  try {
+    input = JSON.parse(stdinText);
+  } catch {
+    return BAD_INPUT;
+  }
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return BAD_INPUT;
+
+  try {
+    const { config } = loadConfig(configFile(env));
+    if (!config.enabled) return "";
+    const data = buildData(input, env, now);
+    const needed = gitCommandsFor(config);
+    if (needed.length) {
+      const dir = cacheDir(env);
+      const onTimeout = () => refreshInBackground(dir, data.cwd, needed, now);
+      data.git = await getGitInfo(data.cwd, needed, { cacheDir: dir, now, onTimeout });
+    } else {
+      data.git = { ...EMPTY_GIT };
+    }
+    const colorLevel = env.NO_COLOR ? "none" : config.terminal.colorLevel;
+    const width = "width" in options ? options.width : hasFlex(config) ? await terminalWidth(env) : undefined;
+    return renderLines(config, data, { width, colorLevel }).join("\n");
+  } catch {
+    return "agent-statusline: error";
+  }
+}

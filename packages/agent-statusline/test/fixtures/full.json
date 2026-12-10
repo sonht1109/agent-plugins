@@ -1,0 +1,30 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "session_name": "fix login bug",
+  "version": "2.1.340",
+  "cwd": "/work/demo/app",
+  "workspace": { "current_dir": "/work/demo/app", "project_dir": "/work/demo/app" },
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus 5.5" },
+  "effort": { "level": "high" },
+  "output_style": { "name": "default" },
+  "context_window": {
+    "total_input_tokens": 45200,
+    "total_output_tokens": 1200,
+    "context_window_size": 200000,
+    "used_percentage": 22.6,
+    "remaining_percentage": 77.4,
+    "current_usage": {
+      "input_tokens": 200,
+      "output_tokens": 1200,
+      "cache_creation_input_tokens": 5000,
+      "cache_read_input_tokens": 40000
+    }
+  },
+  "cost": {
+    "total_cost_usd": 0.4321,
+    "total_duration_ms": 3900000,
+    "total_api_duration_ms": 1200000,
+    "total_lines_added": 12,
+    "total_lines_removed": 3
+  }
+}

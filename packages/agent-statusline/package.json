@@ -1,0 +1,42 @@
+{
+  "name": "@sonht1109/agent-statusline",
+  "version": "0.1.0",
+  "description": "A multi-line statusline for Claude Code, with the pi-footer config format and widgets.",
+  "type": "module",
+  "license": "MIT",
+  "author": "sonht1109",
+  "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-statusline#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sonht1109/agent-plugins.git",
+    "directory": "packages/agent-statusline"
+  },
+  "bugs": "https://github.com/sonht1109/agent-plugins/issues",
+  "keywords": [
+    "claude-code",
+    "statusline",
+    "status-line",
+    "pi-footer",
+    "nerd-font",
+    "powerline"
+  ],
+  "bin": {
+    "agent-statusline": "bin/agent-statusline.mjs"
+  },
+  "files": [
+    "bin",
+    "cli",
+    "core",
+    "examples",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

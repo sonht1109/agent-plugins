@@ -1,0 +1,16 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "version": "2.1.340",
+  "workspace": { "current_dir": "/work/demo/app" },
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus 5.5" },
+  "context_window": { "total_input_tokens": 150000, "context_window_size": 200000, "used_percentage": 95, "current_usage": { "input_tokens": 150000 } },
+  "cost": { "total_cost_usd": 2.5, "total_duration_ms": 120000, "total_lines_added": 0, "total_lines_removed": 0 },
+  "rate_limits": {
+    "five_hour": { "used_percentage": 42.4, "resets_at": 1765332000 },
+    "seven_day": { "used_percentage": 91, "resets_at": 1765584000 }
+  },
+  "vim": { "mode": "NORMAL" },
+  "agent": { "name": "code-reviewer" },
+  "pr": { "number": 1234, "url": "https://example.com/pr/1234", "review_state": "pending" },
+  "worktree": { "name": "my-feature", "path": "/work/demo/.claude/worktrees/my-feature" }
+}
