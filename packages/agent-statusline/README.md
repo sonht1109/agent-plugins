@@ -11,11 +11,9 @@ A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/status
 
 ## Default preview
 
-With no config file, the `default` preset shows one line (sample data, colors not shown):
+With no config file, the `default` preset shows one line (sample data):
 
-```text
-󰚩 anthropic/Opus 5.5 • 󰈈 high • 󰍛 45.2k •  main •  (+12,-3) • 󱐋 $0.4321 • 󱎫 1h 5m
-```
+![default preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/default.png)
 
 | Part | Widget |
 | --- | --- |
@@ -23,7 +21,7 @@ With no config file, the `default` preset shows one line (sample data, colors no
 | `high` | `thinking-level` |
 | `45.2k` | `context-length` (tokens in the current context) |
 | `main` | `git-branch` |
-| `(+12,-3)` | `git-diff` (lines added and removed since HEAD) |
+| `(+9,-3)` | `git-diff` (lines added and removed since HEAD) |
 | `$0.4321` | `cost` |
 | `1h 5m` | `total-time` |
 
@@ -31,60 +29,39 @@ Run `agent-statusline preview` to see it with colors in your terminal.
 
 ## Presets
 
-Create the config from a preset with `agent-statusline init --preset <name>`. Each preview uses sample data. Colors are not shown.
+Create the config from a preset with `agent-statusline init --preset <name>`. Each image shows sample data in a terminal with a Nerd Font.
 
 **`default`**: One line: model, effort, context, git, cost, time.
 
-```text
-󰚩 anthropic/Opus 5.5 • 󰈈 high • 󰍛 45.2k •  main •  (+12,-3) • 󱐋 $0.4321 • 󱎫 1h 5m
-```
+![default preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/default.png)
 
 **`compact`**: One short line with no separators.
 
-```text
-󰚩 Opus 5.5 󰈈 high  main 󰍛 22.6% 󱐋 $0.4321
-```
+![compact preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/compact.png)
 
 **`powerline`**: One powerline line with colored blocks and a context bar.
 
-```text
-󰚩 anthropic/Opus 5.5  main 󰓹 ↑45.2k ↓1.2k 󰍛 [████░░░░░░░░░░░░] 45.2k/200k (23%) 󱎫 1h 5m
-```
+![powerline preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/powerline.png)
 
 **`powerline-bright`**: Two powerline lines with text labels and bright colors.
 
-```text
-Model: Opus 5.5 Ctx: 45.2k  main (+12,-3) 1h 5m
-cwd: ~/projects/my-app Cost: $0.4321
-```
+![powerline-bright preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/powerline-bright.png)
 
 **`powerline-blocks`**: Three powerline lines: model and git, token counts, context bar.
 
-```text
-Model: Opus 5.5 Ctx: 45.2k  main (+12,-3)
-In: 45.2k Out: 1.2k Cached: 45k Total: 46.4k
-Ctx [████░░░░░░░░░░░░] 45.2k/200k (23%)1h 5m
-```
+![powerline-blocks preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/powerline-blocks.png)
 
 **`powerline-mono`**: Two powerline lines in gray tones.
 
-```text
-Model: Opus 5.5 Ctx: 45.2k  main (+12,-3)  my-app
-󰧚 Out: 1.2k 󰆼 Cached: 45k Total: 46.4k Ctx: 45.2k
-```
+![powerline-mono preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/powerline-mono.png)
 
 **`git-heavy`**: One line with more git data: commit, file counts, ahead and behind.
 
-```text
-󰚩 anthropic/Opus 5.5 •  my-app •  main •  a1b2c3d •  +1 ±2 ?1 •  (+12,-3) • 󰦻 ↑0 ↓0
-```
+![git-heavy preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/git-heavy.png)
 
 **`pi-footer`**: Two lines, the same layout as the pi footer. Dim colors.
 
-```text
-~/projects/my-app (main) • sample session
-↑45k ↓1.2k R45k CH99.6% $0.432 (sub) 22.6%/200k Opus 5.5 • high
-```
+![pi-footer preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/pi-footer.png)
 
 ## Install
 
