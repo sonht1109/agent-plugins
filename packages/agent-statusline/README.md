@@ -7,7 +7,7 @@ A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/status
 - No dependencies. Plain Node.js. A run takes about as long as a small hand-written statusline script.
 - Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/).
 
-> **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: an interactive config UI (`/footer`), widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
+> **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
 
 ## Default preview
 
@@ -91,7 +91,31 @@ If `statusLine` is already set in your Claude Code settings, `install claude` st
 | `install claude [--force]` | Set `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) |
 | `uninstall claude` | Remove our `statusLine`, or put the old one back |
 | `preview [--input <file.json>]` | Show the statusline for sample data (or your own input) in the current folder |
+| `config` | Edit the config in a terminal UI, with a live preview |
 | `doctor` | Check the config, the settings, and the render time |
+
+## Edit the config in a terminal UI
+
+```sh
+agent-statusline config
+```
+
+The UI edits the config file with keys and shows a live preview with sample data and the git data of the current folder. You can:
+
+- Add, remove, and move lines and widgets. Turn widgets on and off.
+- Change all widget options, colors included. Type digits on a color for an ANSI 256 color.
+- Start again from a preset. The preview shows each preset before you apply it.
+- Change the global separator, minimalist mode, width mode, and color level.
+
+Keys: arrows to select and change, enter to open, esc to go back, ctrl+s to save. Each screen shows its keys at the bottom.
+
+Notes:
+
+- It needs an interactive terminal, at least 60x15. It does not work with `!` in Claude Code.
+- Values that the UI cannot edit stay in the file: unknown widget types, `iconMode`, and other keys such as `extensionStatusRow`.
+- When the file is not valid JSON, the command stops and changes nothing. Fix the file, or use `init --force`.
+- When the file changes on disk while the UI is open, a save asks before it overwrites the file.
+- When the UI stops on an error or a signal with unsaved changes, it writes them to `config.json.unsaved.json`.
 
 ## Config
 

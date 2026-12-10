@@ -20,7 +20,7 @@ function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function newId(type) {
+export function newId(type) {
   return `${type}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
@@ -53,23 +53,30 @@ export function presetConfig(name = DEFAULT_PRESET) {
   };
 }
 
+/**
+ * One widget entry with valid values. `item` must be a record with a string `type`.
+ * Returns undefined for an unknown type.
+ */
+export function normalizeWidget(item) {
+  const spec = widgetSpec(item.type);
+  if (!spec) return undefined;
+  return {
+    id: typeof item.id === "string" && item.id ? item.id : newId(item.type),
+    type: item.type,
+    enabled: typeof item.enabled === "boolean" ? item.enabled : true,
+    options: sanitizeOptions(spec, isRecord(item.options) ? item.options : {}),
+  };
+}
+
 function normalizeLines(value, unknownTypes) {
   return value.map((line) => {
     if (!Array.isArray(line)) return [];
     const widgets = [];
     for (const item of line) {
       if (!isRecord(item) || typeof item.type !== "string") continue;
-      const spec = widgetSpec(item.type);
-      if (!spec) {
-        unknownTypes.push(item.type);
-        continue;
-      }
-      widgets.push({
-        id: typeof item.id === "string" && item.id ? item.id : newId(item.type),
-        type: item.type,
-        enabled: typeof item.enabled === "boolean" ? item.enabled : true,
-        options: sanitizeOptions(spec, isRecord(item.options) ? item.options : {}),
-      });
+      const widget = normalizeWidget(item);
+      if (widget) widgets.push(widget);
+      else unknownTypes.push(item.type);
     }
     return widgets;
   });

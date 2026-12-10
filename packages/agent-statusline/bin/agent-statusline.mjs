@@ -4,21 +4,23 @@ import * as fs from "node:fs";
 import { doctor } from "../cli/doctor.mjs";
 import { init } from "../cli/init.mjs";
 import { runAction, TOOLS } from "../cli/install.mjs";
-import { sampleInput } from "../cli/sample.mjs";
-import { statusline } from "../core/statusline.mjs";
+import { runPreview } from "../cli/preview.mjs";
 
 const USAGE = `Usage:
   agent-statusline init [--preset <name>] [--force]
   agent-statusline install   <${TOOLS.join("|")}|all> [--force]
   agent-statusline uninstall <${TOOLS.join("|")}|all>
   agent-statusline preview [--input <file.json>]
+  agent-statusline config
   agent-statusline doctor
   agent-statusline --version
 
 init      Create the config file from a preset (default: default).
 install   Set statusLine in the Claude Code settings. --force replaces another
           statusLine and saves it, so uninstall can put it back.
-preview   Show the statusline for sample data in the current folder.`;
+preview   Show the statusline for sample data in the current folder.
+config    Edit the config in a terminal UI, with a live preview. Needs an
+          interactive terminal.`;
 
 /** Split argv into words and flags. A flag in `withValue` takes the next word, if any. */
 function parseArgs(argv, withValue) {
@@ -76,21 +78,17 @@ async function main(argv) {
   }
 
   if (cmd === "preview") {
-    let text;
-    if (typeof flags.input === "string") {
-      try {
-        text = fs.readFileSync(flags.input, "utf8");
-      } catch (err) {
-        console.error(`cannot read ${flags.input}: ${err.code ?? err.message}`);
-        return 1;
-      }
-    } else {
-      text = JSON.stringify(sampleInput());
-    }
-    // Without a terminal on stdout, statusline() finds the width itself.
-    const options = process.stdout.columns ? { width: process.stdout.columns } : {};
-    console.log(await statusline(text, options));
-    return 0;
+    const width = process.stdout.columns;
+    const r = await runPreview({ inputFile: typeof flags.input === "string" ? flags.input : undefined, width });
+    if (r.error) console.error(r.error);
+    else console.log(r.text);
+    return r.code;
+  }
+
+  if (cmd === "config") {
+    // Load the UI only for this command, so the other commands start fast.
+    const { runConfig } = await import("../cli/config.mjs");
+    return runConfig();
   }
 
   if (cmd === "doctor") {

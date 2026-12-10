@@ -22,6 +22,8 @@ const ANSI16 = {
   brightWhite: [97, 107],
 };
 
+export const COLOR_NAMES = Object.keys(ANSI16);
+
 // Claude Code has no pi theme. Each pi theme color gets a fixed ANSI color.
 export const PI_COLOR_MAP = {
   accent: "cyan",

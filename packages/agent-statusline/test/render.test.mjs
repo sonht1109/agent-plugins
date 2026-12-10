@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { applyColors } from "../core/colors.mjs";
 import { BAD_INPUT, statusline } from "../core/statusline.mjs";
-import { fixture, RENDER, renderConfig, tempDir } from "./helpers.mjs";
+import { fixture, RENDER, renderConfig, ROOT, tempDir } from "./helpers.mjs";
 
 const full = fixture("full");
 const text = (value) => ({ type: "custom-text", options: { text: value } });
@@ -89,4 +89,23 @@ test("render.mjs: exits 0 and prints one line for bad input", () => {
   const r = spawnSync(process.execPath, [RENDER], { input: "garbage", encoding: "utf8", env: withConfig({}) });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, `${BAD_INPUT}\n`);
+});
+
+test("render.mjs: the render path does not load the CLI or the config UI", () => {
+  const seen = new Set();
+  const builtins = new Set();
+  const walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const source = fs.readFileSync(file, "utf8");
+    for (const [, spec] of source.matchAll(/(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g)) {
+      if (spec.startsWith(".")) walk(path.resolve(path.dirname(file), spec));
+      else builtins.add(spec);
+    }
+  };
+  walk(RENDER);
+  const files = [...seen].map((file) => path.relative(ROOT, file));
+  assert.ok(files.includes(path.join("core", "statusline.mjs")), "the walk follows the dynamic import");
+  assert.deepEqual(files.filter((file) => file.startsWith(`cli${path.sep}`)), []);
+  assert.equal(builtins.has("node:readline"), false);
 });
