@@ -1,6 +1,6 @@
 {
   "name": "@sonht1109/agent-statusline",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A multi-line statusline for Claude Code, with widgets and presets based on pi-footer.",
   "type": "module",
   "license": "MIT",
