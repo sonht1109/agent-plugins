@@ -440,6 +440,32 @@ describe("round trip", () => {
     const twice = redactText(once.text, patterns, s);
     assert.equal(twice.matches.length, 0);
     assert.equal(twice.text, once.text);
+
+    // Text after a placeholder is not masked as a new value.
+    const value = ["Dummy", "Value12345"].join("");
+    const ph = redactText(`db_password=${value}`, patterns, s).text.slice(12);
+    for (const tail of ["\\n'", ";host=db", "&user=bob"]) {
+      const input = `{ v: 'db_password=${ph}${tail}' }`;
+      const out = redactText(input, patterns, s);
+      assert.equal(out.matches.length, 0, tail);
+      assert.equal(out.text, input);
+    }
+    // Text before a placeholder is still masked. Two new copies of the value get
+    // two different placeholders.
+    const mixed = redactText(
+      `password=abcdefgh12${ph};x password=${value} pwd=${value}`,
+      patterns,
+      s,
+    );
+    assert.deepEqual(
+      mixed.matches.map((m) => m.original),
+      ["abcdefgh12", value, value],
+    );
+    assert.notEqual(mixed.matches[1].placeholder, mixed.matches[2].placeholder);
+    assert.equal(
+      restoreText(mixed.text, s),
+      `password=abcdefgh12${value};x password=${value} pwd=${value}`,
+    );
   });
 
   test("partly overlapping matches split into parts that restore", () => {

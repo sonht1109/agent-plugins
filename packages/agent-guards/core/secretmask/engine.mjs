@@ -464,12 +464,20 @@ export function redactText(input, patterns, session, ctx = newRedactContext()) {
 
   // Existing placeholders are already covered, so no rule redacts them again.
   const covered = new Uint8Array(text.length);
+  // nextPlaceholder[i] is the start of the first existing placeholder at or after i.
+  const nextPlaceholder = new Int32Array(text.length + 1).fill(text.length);
   for (const ph of text.matchAll(getPlaceholderRegex(session.prefix))) {
     covered.fill(1, ph.index, ph.index + ph[0].length);
   }
+  for (let i = text.length - 1; i >= 0; i--) {
+    nextPlaceholder[i] = covered[i] ? i : nextPlaceholder[i + 1];
+  }
   const planned = [];
   for (const m of found) {
-    for (const seg of uncoveredRuns(m.start, m.end, covered)) {
+    // A match stops at an existing placeholder. The text after the placeholder is
+    // not part of the masked value, for example ";host=db" after a masked password.
+    const end = Math.min(m.end, nextPlaceholder[m.start]);
+    for (const seg of uncoveredRuns(m.start, end, covered)) {
       planned.push({
         ...seg,
         original: text.slice(seg.start, seg.end),
