@@ -4,7 +4,7 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-13
 
 ### Added
 
@@ -55,6 +55,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - Adapters for Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi.
 - CLI: `init`, `install`, `uninstall`, and `doctor`.
 
+[0.3.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.2.0...agent-guards@v0.3.0
 [0.2.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.1.3...agent-guards@v0.2.0
 [0.1.3]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.1.2...agent-guards@v0.1.3
 [0.1.2]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.1.1...agent-guards@v0.1.2
