@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- pi: the statuses that other extensions set with `ctx.ui.setStatus` (for example pi-usage) show in one dim row after the last line, as in the pi footer. `extensionStatusRow.hiddenKeys` hides some of them, and `extensionStatusRow.enabled: false` removes the row. Before, `extensionStatusRow` was ignored and a status showed only with an `external-status` widget.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

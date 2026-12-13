@@ -69,6 +69,7 @@ test("config: a pi-footer config loads with its lines and options", () => {
   assert.equal(config.lines[0][0].options.segments, 2);
   assert.equal(config.separator, "dot");
   assert.equal(config.terminal.colorLevel, "ansi256");
+  assert.deepEqual(config.extensionStatusRow, { enabled: true, hiddenKeys: [] });
   assert.deepEqual(config.unknownTypes, []);
 });
 

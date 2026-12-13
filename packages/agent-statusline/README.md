@@ -175,7 +175,7 @@ See [`examples/config.json.example`](examples/config.json.example). The format i
 
 - `iconMode` is read but ignored. Icons are always Nerd Font icons. Set `raw: true` or an `icon` text on a widget to change its icon, or set `minimalist: true` to hide all icons.
 - `pi:<color>` colors (for example `pi:dim`) use the pi theme in pi. In the other tools, they show as fixed ANSI colors. `doctor` shows the map.
-- `extensionStatusRow` is ignored.
+- `extensionStatusRow` works in pi. See [Extension statuses in pi](#extension-statuses-in-pi). Its `knownKeys` value is ignored.
 - `NO_COLOR` turns off all colors.
 
 ## Widgets
@@ -202,6 +202,18 @@ The pi and OpenCode widgets are hidden in Claude Code and agy. `doctor` lists th
 - `runtime` shows the project runtime from the files in the current folder, for example `node v24` or `python v3.12`. It runs the version command in the background, at most one time in 10 seconds.
 - `event` and `external-status` show values from other pi extensions. They work as in pi-footer: `event` reads `pi.events.emit("pi-footer:update-widget", { widgetId, value })` with the `widgetId` option, and `external-status` reads the `ctx.ui.setStatus(key, text)` value with the `externalStatusKey` option.
 - `text-verbosity` shows a value only for OpenAI Codex models.
+
+### Extension statuses in pi
+
+Other pi extensions set statuses with `ctx.ui.setStatus(key, text)`. For example, pi-usage sets the `usage` status. As in the pi footer and pi-footer, agent-statusline shows all of them in one dim row after the last line, sorted by key. To change the row, set `extensionStatusRow` in the config:
+
+```json
+{ "extensionStatusRow": { "enabled": true, "hiddenKeys": ["usage"] } }
+```
+
+- `hiddenKeys`: the status keys that the row does not show.
+- `enabled`: `false` removes the row. The default is `true`.
+- To show a status in a line, with your own colors, add an `external-status` widget with its key. Then add the key to `hiddenKeys`, so that the status does not show two times.
 
 ## Data in each tool
 

@@ -56,8 +56,23 @@ function renderLine(line, config, data, ctx, width) {
   return `${left}${" ".repeat(spaces)}${right}`;
 }
 
+// Other pi extensions set statuses with ctx.ui.setStatus(key, text).
+// Like the pi footer, show them in one dim row, sorted by key.
+function statusRow(config, statuses, ctx) {
+  const row = config.extensionStatusRow;
+  if (!row?.enabled || typeof statuses?.entries !== "function") return "";
+  const hidden = new Set(row.hiddenKeys);
+  const values = [...statuses.entries()]
+    .filter(([key, value]) => !hidden.has(key) && typeof value === "string" && value.trim())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, value]) => value.replace(/[\r\n\t]+/g, " ").trim());
+  if (values.length === 0) return "";
+  return applyColors(values.join(" "), "pi:dim", "default", false, ctx.colorLevel, ctx.themeFg);
+}
+
 /**
  * The output lines. A line with no visible widget is not included.
+ * When the data has pi extension statuses, a status row comes last.
  * `width` is the terminal width, or undefined when it is not known.
  * `themeFg(name, text)` colors the `pi:<name>` colors. Only pi gives it.
  */
@@ -65,7 +80,9 @@ export function renderLines(config, data, { width, colorLevel = config.terminal.
   if (!config.enabled) return [];
   const ctx = { minimalist: config.minimalist, colorLevel, themeFg };
   const effective = lineWidth(config, width);
-  return config.lines
+  const lines = config.lines
     .map((line) => renderLine(line, config, data, ctx, effective))
     .filter((line) => line.trim().length > 0);
+  const row = statusRow(config, data.extensionStatuses, ctx);
+  return row ? [...lines, row] : lines;
 }

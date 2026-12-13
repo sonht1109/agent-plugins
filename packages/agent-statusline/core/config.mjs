@@ -57,6 +57,19 @@ export function presetConfig(name = DEFAULT_PRESET) {
  * One widget entry with valid values. `item` must be a record with a string `type`.
  * Returns undefined for an unknown type.
  */
+/**
+ * The pi row with the statuses of other extensions. The format is the pi-footer format.
+ * `enabled` is an addition. pi-footer has no way to turn the row off.
+ */
+function normalizeStatusRow(value) {
+  const row = isRecord(value) ? value : {};
+  const keys = Array.isArray(row.hiddenKeys) ? row.hiddenKeys.filter((key) => typeof key === "string" && key) : [];
+  return {
+    enabled: typeof row.enabled === "boolean" ? row.enabled : true,
+    hiddenKeys: [...new Set(keys)].sort(),
+  };
+}
+
 export function normalizeWidget(item) {
   const spec = widgetSpec(item.type);
   if (!spec) return undefined;
@@ -87,7 +100,7 @@ function normalizeLines(value, unknownTypes) {
  * `unknownTypes` lists the widget types that were skipped.
  */
 export function normalizeConfig(input) {
-  if (!isRecord(input)) return { ...presetConfig(), unknownTypes: [] };
+  if (!isRecord(input)) return { ...presetConfig(), extensionStatusRow: normalizeStatusRow(), unknownTypes: [] };
   const preset = typeof input.preset === "string" ? input.preset : DEFAULT_PRESET;
   const presetSeparator = loadPresets()[preset]?.separator;
   const unknownTypes = [];
@@ -106,6 +119,7 @@ export function normalizeConfig(input) {
       widthMode: WIDTH_MODES.includes(terminal.widthMode) ? terminal.widthMode : "full",
       colorLevel: COLOR_LEVELS.includes(terminal.colorLevel) ? terminal.colorLevel : "ansi256",
     },
+    extensionStatusRow: normalizeStatusRow(input.extensionStatusRow),
     unknownTypes,
   };
 }
@@ -120,7 +134,11 @@ export function loadConfig(file) {
     text = fs.readFileSync(file, "utf8");
   } catch (err) {
     if (err.code === "ENOENT") return { config: normalizeConfig(undefined), source: "default" };
-    return { config: normalizeConfig(undefined), source: "default", error: `${err.code ?? "ERROR"}: cannot read ${file}` };
+    return {
+      config: normalizeConfig(undefined),
+      source: "default",
+      error: `${err.code ?? "ERROR"}: cannot read ${file}`,
+    };
   }
   try {
     return { config: normalizeConfig(JSON.parse(text)), source: "file" };
