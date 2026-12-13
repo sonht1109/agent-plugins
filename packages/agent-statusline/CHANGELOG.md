@@ -4,6 +4,13 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `agent-statusline update [tool|all]`: runs `npm i -g @sonht1109/agent-statusline@latest`, then updates the copy of each tool. Claude Code and agy: sets the `statusLine` command again. pi: `pi update --extension` for an npm source. A tool that is not installed is skipped. A failed step does not stop the other steps. `--skip-global` does not run npm.
+- `doctor` shows the version of each tool's copy. It warns when a copy is older than the CLI.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

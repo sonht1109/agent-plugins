@@ -36,9 +36,15 @@ export function isOurCommand(command) {
   return typeof command === "string" && /agent-statusline[\\/]+bin[\\/]+render\.mjs/.test(command);
 }
 
+/** The script path in our statusLine command, or null. */
+export function scriptPath(command) {
+  if (!isOurCommand(command)) return null;
+  return /"([^"]*render\.mjs)"/.exec(command)?.[1] ?? command.replace(/^node\s+/, "").trim();
+}
+
 const isOurs = (entry) => isRecord(entry) && isOurCommand(entry.command);
 
-const isNpxPath = (dir) => dir.split(path.sep).includes("_npx");
+export const isNpxPath = (dir) => dir.split(path.sep).includes("_npx");
 
 function npxError(tool) {
   const root = packageRoot();
@@ -65,7 +71,7 @@ export function onPath(cmd, env = process.env) {
   return false;
 }
 
-function lastLines(r) {
+export function lastLines(r) {
   const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim();
   const tail = text.split("\n").slice(-3).join(" ").trim();
   return tail || r.error?.message || `exit ${r.status}`;
@@ -210,7 +216,7 @@ export function piPackages(env = process.env, root = packageRoot()) {
 const PI_FOOTER_NOTE =
   '. Warning: pi-footer is also installed. Both replace the pi footer. Remove one, for example "pi remove npm:pi-footer"';
 
-function runPi(args, env) {
+export function runPi(args, env) {
   return spawnSync("pi", args, { encoding: "utf8", env, timeout: 300_000 });
 }
 
@@ -246,9 +252,9 @@ function uninstallPi({ env }) {
 // OpenCode: a TUI plugin in cli.json that points to this package folder
 // ---------------------------------------------------------------------------
 
-const packageOf = (entry) => (typeof entry === "string" ? entry : isRecord(entry) ? entry.package : undefined);
+export const packageOf = (entry) => (typeof entry === "string" ? entry : isRecord(entry) ? entry.package : undefined);
 
-const isOurPlugin = (entry, root) => {
+export const isOurPlugin = (entry, root) => {
   const spec = packageOf(entry);
   if (typeof spec !== "string") return false;
   return spec === root || spec === PACKAGE_NAME || spec.startsWith(`${PACKAGE_NAME}@`);

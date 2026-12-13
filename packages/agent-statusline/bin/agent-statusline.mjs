@@ -5,11 +5,13 @@ import { doctor } from "../cli/doctor.mjs";
 import { init } from "../cli/init.mjs";
 import { runAction, TOOLS } from "../cli/install.mjs";
 import { runPreview } from "../cli/preview.mjs";
+import { runUpdate } from "../cli/update.mjs";
 
 const USAGE = `Usage:
   agent-statusline init [--preset <name>] [--force]
   agent-statusline install   <${TOOLS.join("|")}|all> [--force]
   agent-statusline uninstall <${TOOLS.join("|")}|all>
+  agent-statusline update    [${TOOLS.join("|")}|all] [--skip-global]
   agent-statusline preview [--input <file.json>]
   agent-statusline config
   agent-statusline doctor
@@ -23,9 +25,13 @@ install   Add the statusline to a tool:
             opencode  a TUI plugin in ~/.config/opencode/cli.json
           For claude and agy, --force replaces another statusLine and saves it,
           so uninstall can put it back.
+update    Run "npm i -g @sonht1109/agent-statusline@latest", then update the
+          copy of each tool (default: all). --skip-global does not run npm.
 preview   Show the statusline for sample data in the current folder.
 config    Edit the config in a terminal UI, with a live preview. Needs an
           interactive terminal.`;
+
+const printResult = (r) => console.log(`${r.tool.padEnd(8)} ${r.status.padEnd(7)} ${r.message}`);
 
 /** Split argv into words and flags. A flag in `withValue` takes the next word, if any. */
 function parseArgs(argv, withValue) {
@@ -78,8 +84,21 @@ async function main(argv) {
       return 1;
     }
     const results = runAction(cmd, target, { force: Boolean(flags.force) });
-    for (const r of results) console.log(`${r.tool.padEnd(8)} ${r.status.padEnd(7)} ${r.message}`);
+    for (const r of results) printResult(r);
     return results.some((r) => r.status === "failed") ? 1 : 0;
+  }
+
+  if (cmd === "update") {
+    if (target && target !== "all" && !TOOLS.includes(target)) {
+      console.error(USAGE);
+      return 1;
+    }
+    // --changed is set by an older CLI that ran "npm i -g" and then started this one.
+    return runUpdate(target ?? "all", {
+      skipGlobal: Boolean(flags["skip-global"]),
+      changed: Boolean(flags.changed),
+      onResult: printResult,
+    });
   }
 
   if (cmd === "preview") {

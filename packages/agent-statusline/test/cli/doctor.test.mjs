@@ -51,11 +51,32 @@ test("doctor: warns about icon mode, unknown types, and pi colors, and lists the
   assert.ok(lines.some((l) => l.includes("no statusLine")));
 });
 
-test("doctor: warns when our statusLine points to a missing script", () => {
-  const missing = "/gone/node_modules/@sonht1109/agent-statusline/bin/render.mjs";
-  const env = sandbox({ statusLine: { type: "command", command: `node "${missing}"` } });
-  const { warnings } = doctor({ env, runs: 0 });
-  assert.ok(warnings.some((w) => w.includes(`does not exist: ${missing}`)));
+test("doctor: warns when our statusLine points to a missing script or an older copy", () => {
+  const old = path.join(tempDir("agent-statusline-old-"), "agent-statusline");
+  fs.mkdirSync(path.join(old, "bin"), { recursive: true });
+  fs.writeFileSync(path.join(old, "bin", "render.mjs"), "");
+  fs.writeFileSync(path.join(old, "package.json"), JSON.stringify({ version: "0.0.1" }));
+  for (const [script, line, warning] of [
+    [
+      "/gone/node_modules/@sonht1109/agent-statusline/bin/render.mjs",
+      /: ok, version unknown$/,
+      "does not exist: /gone/node_modules/@sonht1109/agent-statusline/bin/render.mjs",
+    ],
+    [
+      path.join(old, "bin", "render.mjs"),
+      /: ok, version 0\.0\.1$/,
+      "the claude copy is 0.0.1, older than agent-statusline",
+    ],
+  ]) {
+    const env = sandbox({ statusLine: { type: "command", command: `node "${script}"` } });
+    const { lines, warnings } = doctor({ env, runs: 0 });
+    const claude = lines.find((l) => l.startsWith("claude"));
+    assert.match(claude, line);
+    assert.ok(
+      warnings.some((w) => w.includes(warning)),
+      warnings.join("\n"),
+    );
+  }
 });
 
 test("doctor: no warnings for a clean setup", () => {

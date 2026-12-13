@@ -1,6 +1,8 @@
 // agent-statusline doctor: check the config, the Claude Code settings, and the render time.
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadConfig } from "../core/config.mjs";
 import { PI_COLOR_MAP } from "../core/colors.mjs";
 import {
@@ -13,8 +15,9 @@ import {
 } from "../core/paths.mjs";
 import { widgetSpec } from "../core/widgets/registry.mjs";
 import { isRecord, readJson } from "./files.mjs";
-import { isOurCommand, onPath, opencodePluginInstalled, piPackages } from "./install.mjs";
+import { isOurCommand, onPath, opencodePluginInstalled, piPackages, scriptPath } from "./install.mjs";
 import { sampleInput } from "./sample.mjs";
+import { isOlder, opencodeSpec, piNpmRoot, piSource, readVersion } from "./update.mjs";
 
 const COLOR_KEYS = ["fg", "bg", "warningFg", "warningBg", "dangerFg", "dangerBg"];
 
@@ -42,11 +45,17 @@ export function configWarnings(config) {
   return warnings;
 }
 
-/** The script path in our statusLine command, or null. */
-export function scriptPath(command) {
-  if (!isOurCommand(command)) return null;
-  return /"([^"]*render\.mjs)"/.exec(command)?.[1] ?? command.replace(/^node\s+/, "").trim();
+const CLI_VERSION = readVersion(path.join(path.dirname(fileURLToPath(import.meta.url)), ".."));
+
+/** The version text for a line. Adds a warning when the copy is older than this CLI. */
+function copyVersion(tool, version, fix, warnings) {
+  if (isOlder(version, CLI_VERSION))
+    warnings.push(`the ${tool} copy is ${version}, older than agent-statusline ${CLI_VERSION}. Run "${fix}"`);
+  return `, version ${version || "unknown"}`;
 }
+
+// The script is <root>/bin/render.mjs.
+const scriptVersion = (script) => (script ? readVersion(path.dirname(path.dirname(script))) : "");
 
 function timeRenders(script, env, runs) {
   const input = JSON.stringify(sampleInput());
@@ -77,8 +86,9 @@ function otherToolLines(env, lines, warnings) {
     } else if (!isOurCommand(entry?.command)) {
       lines.push(`agy       ${agyFile}: statusLine is not from agent-statusline`);
     } else {
-      lines.push(`agy       ${agyFile}: ok`);
       const installed = scriptPath(entry.command);
+      const version = copyVersion("agy", scriptVersion(installed), "agent-statusline update agy", warnings);
+      lines.push(`agy       ${agyFile}: ok${version}`);
       if (installed && !fs.existsSync(installed))
         warnings.push(
           `the agy statusLine script does not exist: ${installed}. Run "agent-statusline install agy" again`,
@@ -95,7 +105,10 @@ function otherToolLines(env, lines, warnings) {
     } else if (!ours.length) {
       lines.push(`pi        ${piFile}: not installed. Run "agent-statusline install pi"`);
     } else {
-      lines.push(`pi        ${piFile}: ok`);
+      const source = piSource(env);
+      const copy = source.startsWith("npm:") ? piNpmRoot(env) : source;
+      const version = copyVersion("pi", readVersion(copy), "agent-statusline update pi", warnings);
+      lines.push(`pi        ${piFile}: ok${version}`);
       if (piFooter) warnings.push("pi-footer is also installed in pi. Both replace the pi footer. Remove one of them");
     }
   }
@@ -107,7 +120,13 @@ function otherToolLines(env, lines, warnings) {
       lines.push(`opencode  ${ocFile}: error`);
       warnings.push(error);
     } else {
-      lines.push(`opencode  ${ocFile}: ${installed ? "ok" : 'not installed. Run "agent-statusline install opencode"'}`);
+      const spec = installed ? opencodeSpec(env) : "";
+      const state = !installed
+        ? 'not installed. Run "agent-statusline install opencode"'
+        : path.isAbsolute(spec)
+          ? `ok${copyVersion("opencode", readVersion(spec), "agent-statusline update opencode", warnings)}`
+          : `ok, npm package ${spec}`;
+      lines.push(`opencode  ${ocFile}: ${state}`);
     }
   }
 }
@@ -155,8 +174,9 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
     } else if (!isOurCommand(entry?.command)) {
       lines.push(`claude    ${settingsFile}: statusLine is not from agent-statusline`);
     } else {
-      lines.push(`claude    ${settingsFile}: ok`);
       const installed = scriptPath(entry.command);
+      const version = copyVersion("claude", scriptVersion(installed), "agent-statusline update claude", warnings);
+      lines.push(`claude    ${settingsFile}: ok${version}`);
       if (installed && fs.existsSync(installed)) {
         script = installed;
       } else {

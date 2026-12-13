@@ -5,13 +5,39 @@ import path from "node:path";
 import { test } from "node:test";
 import { CLI, ROOT, tempDir } from "../helpers.mjs";
 
-/** A temp HOME with its own Claude and XDG dirs, and fake agy, pi, and opencode commands. */
+const PKG = "@sonht1109/agent-statusline";
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+
+/** A temp HOME with its own Claude and XDG dirs, and fake agy, pi, opencode, and npm commands. */
 function sandbox() {
   const base = tempDir("agent-statusline-cli-");
   const bin = path.join(base, "bin");
   fs.mkdirSync(bin);
-  // The fake pi writes its arguments to pi.log.
-  fs.writeFileSync(path.join(bin, "pi"), `#!/bin/sh\necho "$@" >> "${path.join(base, "pi.log")}"\n`, { mode: 0o755 });
+  // The fake pi and npm write their arguments to pi.log and npm.log. PI_FAIL and NPM_FAIL make them fail.
+  // "pi update" installs 9.9.9. "npm i -g" installs NPM_VERSION, else the version of this package.
+  const piCopy = path.join(base, ".pi", "agent", "npm", "node_modules", PKG);
+  fs.writeFileSync(
+    path.join(bin, "pi"),
+    `#!/bin/sh
+echo "$@" >> "${path.join(base, "pi.log")}"
+[ -n "$PI_FAIL" ] && { echo "pi failure" >&2; exit 1; }
+[ "$1" = update ] && mkdir -p "${piCopy}" && echo '{"version":"9.9.9"}' > "${piCopy}/package.json"
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  const npmCopy = path.join(base, "global", PKG);
+  fs.writeFileSync(
+    path.join(bin, "npm"),
+    `#!/bin/sh
+echo "$@" >> "${path.join(base, "npm.log")}"
+[ -n "$NPM_FAIL" ] && { echo "npm failure" >&2; exit 1; }
+[ "$1" = root ] && echo "${path.join(base, "global")}"
+[ "$1" = i ] && mkdir -p "${npmCopy}" && echo "{\\"version\\":\\"${"$"}{NPM_VERSION:-${VERSION}}\\"}" > "${npmCopy}/package.json"
+exit 0
+`,
+    { mode: 0o755 },
+  );
   for (const name of ["agy", "opencode"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
   const env = {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
@@ -25,12 +51,14 @@ function sandbox() {
   const config = path.join(env.XDG_CONFIG_HOME, "agent-statusline", "config.json");
   const backup = path.join(env.XDG_CONFIG_HOME, "agent-statusline", "claude-statusline.backup.json");
   const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, cwd: base, encoding: "utf8" });
+  const update = (more = {}, bin = CLI, ...args) =>
+    spawnSync(process.execPath, [bin, "update", ...args], { env: { ...env, ...more }, cwd: base, encoding: "utf8" });
   const writeSettings = (value) => {
     fs.mkdirSync(path.dirname(settings), { recursive: true });
     fs.writeFileSync(settings, typeof value === "string" ? value : JSON.stringify(value, null, 2));
   };
   const readSettings = () => JSON.parse(fs.readFileSync(settings, "utf8"));
-  return { base, env, settings, config, backup, cli, writeSettings, readSettings };
+  return { base, env, settings, config, backup, cli, update, writeSettings, readSettings };
 }
 
 const OTHER = { type: "command", command: "node ~/.claude/statusline.js", padding: 0 };
@@ -130,17 +158,35 @@ test("uninstall: removes only our entry when there is no backup", () => {
   assert.match(s.cli("uninstall", "claude").stdout, /not installed/);
 });
 
-test("install: refused when the package runs from an npx cache", () => {
-  const s = sandbox();
-  const copy = path.join(s.base, "_npx", "abc", "node_modules", "@sonht1109", "agent-statusline");
+/** Copies the package files into <dir>/@sonht1109/agent-statusline. Returns its CLI. */
+function copyPackage(dir) {
+  const copy = path.join(dir, PKG);
   fs.cpSync(ROOT, copy, { recursive: true, filter: (src) => !src.includes(`${path.sep}test`) });
-  const r = spawnSync(process.execPath, [path.join(copy, "bin", "agent-statusline.mjs"), "install", "claude"], {
-    env: s.env,
-    encoding: "utf8",
-  });
+  return path.join(copy, "bin", "agent-statusline.mjs");
+}
+
+/** Parses "<tool> <status> <message>" lines into { tool: { status, message } }. */
+function results(stdout) {
+  const out = {};
+  for (const line of stdout.split("\n")) {
+    const m = /^(\w+)\s+(ok|skipped|failed)\s+(.*)$/.exec(line);
+    if (m) out[m[1]] = { status: m[2], message: m[3] };
+  }
+  return out;
+}
+
+test("install and update: refused when the package runs from an npx cache", () => {
+  const s = sandbox();
+  const bin = copyPackage(path.join(s.base, "_npx", "abc", "node_modules"));
+  const r = spawnSync(process.execPath, [bin, "install", "claude"], { env: s.env, encoding: "utf8" });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /npx cache/);
   assert.equal(fs.existsSync(s.settings), false);
+
+  const update = s.update({}, bin);
+  assert.equal(update.status, 1);
+  assert.match(update.stdout, /^npm\s+failed\s+the CLI runs from an npx cache/);
+  assert.equal(fs.existsSync(path.join(s.base, "npm.log")), false);
 });
 
 test("init: default preset, existing file, --preset", () => {
@@ -204,4 +250,49 @@ test("install opencode: the folder is added to cli.json one time; uninstall remo
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { plugins: ["other-plugin", ROOT], theme: "x" });
   assert.equal(s.cli("uninstall", "opencode").status, 0);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { plugins: ["other-plugin"], theme: "x" });
+});
+
+test("update: npm first, then each installed tool; a failed step does not stop the others", posixOnly, () => {
+  const s = sandbox();
+  writeJsonFile(path.join(s.env.PI_CODING_AGENT_DIR, "settings.json"), { packages: [`npm:${PKG}`] });
+  writeJsonFile(path.join(s.env.PI_CODING_AGENT_DIR, "npm", "node_modules", PKG, "package.json"), { version: "0.0.1" });
+  writeJsonFile(path.join(s.env.XDG_CONFIG_HOME, "opencode", "cli.json"), { plugins: [ROOT] });
+  assert.equal(s.cli("install", "claude").status, 0);
+
+  const r = s.update();
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const out = results(r.stdout);
+  assert.match(out.npm.message, new RegExp(`^installed ${VERSION}\\. This CLI runs from `));
+  assert.deepEqual(out.claude, { status: "ok", message: `the statusLine runs ${ROOT} (${VERSION})` });
+  assert.deepEqual(out.agy, { status: "skipped", message: "not installed" });
+  assert.deepEqual(out.pi, { status: "ok", message: "updated 0.0.1 -> 9.9.9. Restart pi" });
+  assert.deepEqual(out.opencode, { status: "ok", message: `OpenCode loads ${ROOT} (${VERSION})` });
+  assert.equal(fs.readFileSync(path.join(s.base, "npm.log"), "utf8"), `root -g\ni -g ${PKG}@latest\nroot -g\n`);
+  assert.equal(fs.readFileSync(path.join(s.base, "pi.log"), "utf8"), `update --extension npm:${PKG}\n`);
+
+  for (const [variable, tool, message] of [
+    ["NPM_FAIL", "npm", /^npm i -g @sonht1109\/agent-statusline@latest failed: npm failure/],
+    ["PI_FAIL", "pi", /^pi update failed: pi failure/],
+  ]) {
+    const failed = s.update({ [variable]: "1" });
+    assert.equal(failed.status, 1, failed.stdout);
+    const each = results(failed.stdout);
+    assert.equal(each[tool].status, "failed");
+    assert.match(each[tool].message, message);
+    for (const other of ["npm", "claude", "pi", "opencode"].filter((t) => t !== tool))
+      assert.equal(each[other].status, "ok", `${variable}, ${other}: ${failed.stdout}`);
+  }
+});
+
+test("update: when npm updates the global copy that runs, the new copy updates the tools", posixOnly, () => {
+  const s = sandbox();
+  const bin = copyPackage(path.join(s.base, "global"));
+  const copy = path.dirname(path.dirname(bin));
+  writeJsonFile(path.join(s.env.XDG_CONFIG_HOME, "opencode", "cli.json"), { plugins: [copy] });
+  const r = s.update({ NPM_VERSION: "9.9.9" }, bin, "opencode");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines.length, 2, r.stdout);
+  assert.match(lines[0], new RegExp(`^npm +ok +updated ${VERSION} -> 9\\.9\\.9$`));
+  assert.equal(lines[1], `opencode ok      OpenCode loads ${copy} (9.9.9). Restart OpenCode`);
 });

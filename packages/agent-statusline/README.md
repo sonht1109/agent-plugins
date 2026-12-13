@@ -96,16 +96,36 @@ agent-statusline init --preset powerline
 
 If `statusLine` is already set in your Claude Code or agy settings, `install claude` or `install agy` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/<tool>-statusline.backup.json` and replaces it. `uninstall <tool>` puts the old value back.
 
+## Update
+
+```sh
+agent-statusline update               # or: agent-statusline update <tool>
+```
+
+`update` first runs `npm i -g @sonht1109/agent-statusline@latest`. Then it checks the copy of each tool:
+
+| Tool       | What `update` does                                                                                                                                                                        |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude`   | The `statusLine` command runs the script in the global package, so `npm i -g` updates it. `update` sets the command again. If it runs another package folder, `update` does not change it |
+| `agy`      | The same as `claude`                                                                                                                                                                      |
+| `pi`       | The package folder (from `install pi`) is the global package. For an `npm:@sonht1109/agent-statusline` source, `update` runs `pi update --extension`. Restart pi                          |
+| `opencode` | The plugin is the global package folder. Restart OpenCode                                                                                                                                 |
+
+A tool that is not installed is skipped. If one step fails (for example, npm has no network), the other steps still run, and the exit code is 1. `update` refuses to run from an npx cache. When npm installs a new version of the CLI that runs, the new CLI updates the tools. `--skip-global` does not run npm.
+
+`doctor` shows the version of each copy, and warns when a copy is older than the CLI.
+
 ## Commands
 
-| Command                            | What it does                                                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `init [--preset <name>] [--force]` | Create the config file from a preset                                                                    |
-| `install <tool\|all> [--force]`    | Add the statusline to a tool: `claude`, `agy`, `pi`, or `opencode`. See [Install](#install)             |
-| `uninstall <tool\|all>`            | Remove it. For Claude Code and agy, put the old `statusLine` back                                       |
-| `preview [--input <file.json>]`    | Show the statusline for sample data (or your own input) in the current folder                           |
-| `config`                           | Edit the config in a terminal UI, with a live preview                                                   |
-| `doctor`                           | Check the config, the setup of each tool, and the render time. Show Nerd Font glyphs to check your font |
+| Command                              | What it does                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `init [--preset <name>] [--force]`   | Create the config file from a preset                                                                                |
+| `install <tool\|all> [--force]`      | Add the statusline to a tool: `claude`, `agy`, `pi`, or `opencode`. See [Install](#install)                         |
+| `uninstall <tool\|all>`              | Remove it. For Claude Code and agy, put the old `statusLine` back                                                   |
+| `update [tool\|all] [--skip-global]` | Update the global package, then the copy of each tool. See [Update](#update)                                        |
+| `preview [--input <file.json>]`      | Show the statusline for sample data (or your own input) in the current folder                                       |
+| `config`                             | Edit the config in a terminal UI, with a live preview                                                               |
+| `doctor`                             | Check the config, the setup and version of each tool, and the render time. Show Nerd Font glyphs to check your font |
 
 ## Edit the config in a terminal UI
 
