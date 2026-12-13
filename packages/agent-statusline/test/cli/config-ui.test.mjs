@@ -152,7 +152,7 @@ test("config ui: presets, line delete, and global fields ask or change as expect
   await ui.press("n", KEY.enter, "y", KEY.esc);
   // Lines: add a line, delete it with no question, then delete line 1 after a question.
   await ui.press(KEY.up, KEY.enter, "a", "d", "d");
-  assert.match(ui.screen(), /Delete line 1 and its 5 widget\(s\)\?/);
+  assert.match(ui.screen(), /Delete line 1 and its 6 widget\(s\)\?/);
   await ui.press("y", KEY.esc);
   // Global: turn the statusline off.
   await ui.press(KEY.down, KEY.down, KEY.enter, KEY.enter);

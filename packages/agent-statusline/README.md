@@ -6,7 +6,7 @@ A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/status
 - 8 presets. See [Presets](#presets).
 - No dependencies. Plain Node.js. A run takes about as long as a small hand-written statusline script.
 - A terminal UI to edit the config, with a live preview. See [Edit the config in a terminal UI](#edit-the-config-in-a-terminal-ui).
-- Nerd Font icons only. Your terminal font must be a [Nerd Font](https://www.nerdfonts.com/) (v3 or later). Run `agent-statusline doctor` to check it.
+- Nerd Font icons. The `default` preset has no icons, so it works with any font. For the other presets, your terminal font must be a [Nerd Font](https://www.nerdfonts.com/) (v3 or later). Run `agent-statusline doctor` to check it.
 
 > **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
 
@@ -20,7 +20,7 @@ With no config file, the `default` preset shows one line (sample data):
 | --- | --- |
 | `anthropic/Opus 5.5` | `model-provider` |
 | `high` | `thinking-level` |
-| `45.2k` | `context-length` (tokens in the current context) |
+| `▓▓░░░░░░░░ 45.2k/200k (23%)` | `context-bar` in `short` mode (tokens in the current context, the context window, and the percent used) |
 | `main` | `git-branch` |
 | `(+9,-3)` | `git-diff` (lines added and removed since HEAD) |
 | `$0.4321` | `cost` |
@@ -32,11 +32,11 @@ Run `agent-statusline preview` to see it with colors in your terminal.
 
 Create the config from a preset with `agent-statusline init --preset <name>`, or select a preset in `agent-statusline config`. Each image shows sample data in a terminal with a Nerd Font.
 
-**`default`**: One line: model, effort, context, git, cost, time.
+**`default`**: One line with no icons: model, effort, context bar, git, cost, time.
 
 ![default preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/default.png)
 
-**`compact`**: One short line with no separators.
+**`compact`**: One short line with no separators, and a context bar with the percent used.
 
 ![compact preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/compact.png)
 

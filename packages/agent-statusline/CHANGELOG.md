@@ -4,6 +4,14 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The `default` preset shows a context bar (`context-bar` in `short` mode) in place of the context length.
+- The `default` preset has no icons, so it works without a Nerd Font.
+- The `compact` preset shows a context bar (`context-bar` in `short-only` mode) before the context percent.
+
 ## [0.1.2] - 2026-12-10
 
 ### Added
