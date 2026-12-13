@@ -1,5 +1,5 @@
 // Run: node --test test/adapters/hooks.test.mjs
-// Tests the Claude Code and Copilot command-hook adapters. Each tool runs the same
+// Tests the Claude Code, Copilot, and agy command-hook adapters. Each tool runs the same
 // table of cases end to end through stdin and stdout, plus the error paths in process.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -33,14 +33,21 @@ before(() => {
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-function run(tool, script, args, input) {
+function runRaw(tool, script, args, input) {
   const r = spawnSync(process.execPath, [path.join(ROOT, "adapters", tool, script), ...args], {
     input: typeof input === "string" ? input : JSON.stringify(input),
     env,
     encoding: "utf8",
   });
   assert.equal(r.status, 0, r.stderr);
-  return r.stdout ? JSON.parse(r.stdout) : null;
+  return r.stdout;
+}
+
+/** The parsed hook output. No output and "{}" (agy) both mean no change. */
+function run(tool, script, args, input) {
+  const stdout = runRaw(tool, script, args, input);
+  const out = stdout ? JSON.parse(stdout) : null;
+  return out && Object.keys(out).length ? out : null;
 }
 
 /** Each tool has its own input and output shape. */
@@ -92,6 +99,25 @@ const TOOLS = {
       assert.equal(out.additionalContext, out.hookSpecificOutput.additionalContext);
       return out.additionalContext;
     },
+  },
+  agy: {
+    raw: (id) => ({ conversationId: id, cwd: project }),
+    blockedCall: { toolCall: { name: "read_file", args: { Path: ".env" } } },
+    pre: (raw, input) => ({ ...raw, toolCall: { name: "run_command", args: input } }),
+    post: (raw, command, text) => ({
+      ...raw,
+      toolCall: { name: "run_command", args: { CommandLine: command } },
+      result: text,
+      error: "",
+    }),
+    restored: (out) => out.overwrite,
+    masked: (out) => {
+      // agy rejects an output with an unknown key.
+      assert.deepEqual(Object.keys(out), ["overwriteResult"]);
+      return out.overwriteResult;
+    },
+    denied: (out) => out?.decision === "deny" && typeof out.reason === "string",
+    context: (out) => out.injectSteps[0].systemMessage.systemMessage,
   },
 };
 
@@ -190,6 +216,26 @@ test("copilot: VS Code input shape is restored and denied the same way", () => {
     tool_input: { command: ph },
   });
   assert.ok(TOOLS.copilot.denied(denied));
+});
+
+test("agy: run_command is checked in its Cwd, no change prints {}, subagents share placeholders", () => {
+  // The rule is only in this folder. The agent cwd is its parent.
+  const dir = path.join(tmp, "agy-cwd");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, ".agentignore"), "notes.txt\n");
+  const call = (args) => ({ conversationId: "agy-cmd", cwd: tmp, toolCall: { name: "run_command", args } });
+  const out = run("agy", "agentignore.mjs", [], call({ CommandLine: "cat notes.txt", Cwd: dir }));
+  assert.ok(TOOLS.agy.denied(out), JSON.stringify(out));
+  assert.equal(runRaw("agy", "agentignore.mjs", [], call({ CommandLine: "cat notes.txt" })), "{}");
+  assert.equal(runRaw("agy", "secretmask.mjs", ["pre"], call({ CommandLine: "ls" })), "{}");
+
+  // A subagent masks with the root conversation. The parent can restore the placeholder.
+  const child = { conversationId: "agy-child", rootConversationId: "agy-root", cwd: project };
+  const masked = run("agy", "secretmask.mjs", ["post"], TOOLS.agy.post(child, "cat .env", `DB_PASSWORD=${SECRET}`));
+  const ph = masked.overwriteResult.split("=")[1];
+  const parent = { conversationId: "agy-root", rootConversationId: "agy-root", cwd: project };
+  const pre = run("agy", "secretmask.mjs", ["pre"], TOOLS.agy.pre(parent, { CommandLine: `echo ${ph}` }));
+  assert.deepEqual(pre, { overwrite: { CommandLine: `echo ${SECRET}` } });
 });
 
 describe("copilot launcher", () => {

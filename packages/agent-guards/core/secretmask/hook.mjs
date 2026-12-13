@@ -136,8 +136,14 @@ export function updateSession(sessionKey, config, fn, warn = () => {}) {
 }
 
 // Gets one key per agent session. Without a session id, the cwd is the key.
+// agy subagents use the key of the root conversation, so that they can restore the
+// placeholders that the parent gives them.
 export function sessionKeyOf(raw) {
-  const id = raw?.session_id ?? raw?.sessionId;
+  const id =
+    raw?.session_id ??
+    raw?.sessionId ??
+    raw?.rootConversationId ??
+    raw?.conversationId;
   if (id) return `session:${id}`;
   return `cwd:${raw?.cwd || process.cwd()}`;
 }
@@ -196,7 +202,7 @@ export async function readStdin() {
 // Names the source of a tool output: the tool and its input. The same call gives the
 // same placeholders again. If a client does not send them, the source is empty.
 export function sourceOf(raw) {
-  const tool = raw?.tool_name ?? raw?.toolName ?? "";
+  const tool = raw?.tool_name ?? raw?.toolName ?? raw?.toolCall?.name ?? "";
   try {
     return JSON.stringify([tool, toolInputOf(raw) ?? null]);
   } catch {
@@ -204,10 +210,11 @@ export function sourceOf(raw) {
   }
 }
 
-// Reads the tool input from Claude Code (tool_input), VS Code (tool_input) or
-// Copilot CLI (toolArgs, a JSON string or an object).
+// Reads the tool input from Claude Code (tool_input), VS Code (tool_input),
+// Copilot CLI (toolArgs, a JSON string or an object) or agy (toolCall.args).
 export function toolInputOf(raw) {
   if (raw?.tool_input !== undefined) return raw.tool_input;
+  if (raw?.toolCall?.args !== undefined) return raw.toolCall.args;
   const args = raw?.toolArgs;
   if (typeof args === "string") {
     try {

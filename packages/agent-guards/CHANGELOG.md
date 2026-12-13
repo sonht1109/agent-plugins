@@ -4,6 +4,13 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- agy (the Antigravity CLI): `agent-guards install agy` adds the guards as the `agent-guards` hook in `~/.gemini/config/hooks.json`. agentignore blocks tool calls, secretmask masks tool results and restores tool arguments, and the masked-secrets rule is added at session start. `uninstall agy` removes only this hook. `doctor` shows the agy state.
+- agentignore: reads the agy tool input (`run_command` with `CommandLine` and `Cwd`, and file tools with `Path`). The agy hooks file is write-protected.
+
 ## [0.1.3] - 2026-12-13
 
 ### Added

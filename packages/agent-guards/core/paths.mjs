@@ -54,6 +54,15 @@ export function copilotHooksFile() {
   return path.join(copilotHooksDir(), "agent-guards.json");
 }
 
+/** The shared agy (Antigravity CLI) config folder. agy reads user hooks from it. */
+export function agyConfigDir() {
+  return path.join(os.homedir(), ".gemini", "config");
+}
+
+export function agyHooksFile() {
+  return path.join(agyConfigDir(), "hooks.json");
+}
+
 let cachedRoot = "";
 
 /**

@@ -2,6 +2,7 @@
 // of each tool. It never prints secret values or keyword values.
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   AGENTIGNORE_FILE,
@@ -15,11 +16,13 @@ import {
 } from "../core/paths.mjs";
 import { loadConfig } from "../core/secretmask/engine.mjs";
 import {
+  AGY_HOOK_NAME,
   claudePlugin,
   isOurPlugin,
   onPath,
   piPackageInstalled,
   PROJECT_HOOKS_FILE,
+  readAgyHooks,
   readOpencodeConfig,
 } from "./install.mjs";
 
@@ -112,6 +115,31 @@ function claudeState(cwd, warnings) {
   return "plugin installed";
 }
 
+/** The package folder in an agy hook command, or "" when it has none. */
+function agyHookRoot(command) {
+  const m = /"([^"]+)\/adapters\/agy\/[a-z-]+\.mjs"/.exec(String(command ?? ""));
+  if (!m) return "";
+  return m[1].replace(/^\$HOME(?=\/)/, os.homedir()).replace(/\\(["\\$`])/g, "$1");
+}
+
+function agyState(warnings) {
+  const { file, config, error } = readAgyHooks();
+  if (error) return `cannot check ${file}: ${error}`;
+  const entry = config?.[AGY_HOOK_NAME];
+  if (!entry) return onPath("agy") ? `not in ${file}` : "agy CLI not found";
+  if (entry.enabled === false) {
+    warnings.push(`The agy hook "${AGY_HOOK_NAME}" is disabled, so no guard runs. Run "agent-guards install agy"`);
+    return `hooks in ${file} (disabled)`;
+  }
+  const root = agyHookRoot(entry.SessionStart?.[0]?.command);
+  if (!root || !fs.existsSync(path.join(root, "adapters", "agy"))) {
+    warnings.push(`agy hooks point to a missing package. Run "agent-guards install agy" again`);
+    return `hooks in ${file} (broken: package not found at "${root}")`;
+  }
+  if (root !== packageRoot()) return `hooks in ${file} (package: ${root})`;
+  return `hooks in ${file}`;
+}
+
 function opencodeState() {
   const { file, config, error } = readOpencodeConfig();
   if (error) return `cannot check ${file}: ${error}`;
@@ -162,6 +190,7 @@ export function doctor({ cwd = process.cwd() } = {}) {
   lines.push("Tools");
   lines.push(`  claude: ${claudeState(cwd, warnings)}`);
   lines.push(`  copilot: ${copilotState(cwd, warnings)}`);
+  lines.push(`  agy: ${agyState(warnings)}`);
   lines.push(`  opencode: ${opencodeState()}`);
   lines.push(`  pi: ${piState()}`);
 

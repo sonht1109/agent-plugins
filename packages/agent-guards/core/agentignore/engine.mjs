@@ -35,6 +35,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AGENTIGNORE_FILE,
+  agyHooksFile,
   copilotHooksFile,
   copilotLauncherDir,
   globalFile,
@@ -358,6 +359,7 @@ function lockedTargets() {
     [stateDir(), ALL],
     [copilotLauncherDir(), WRITE],
     [copilotHooksFile(), WRITE],
+    [agyHooksFile(), WRITE],
   ];
 }
 
@@ -533,8 +535,8 @@ function display(abs, cwd) {
 // Tool classification
 // ============================================================================
 
-/** Shell tools: Claude Code, Copilot CLI, VS Code Copilot. */
-const SHELL_TOOLS = new Set(["bash", "powershell", "run_in_terminal", "shell"]);
+/** Shell tools: Claude Code, Copilot CLI, VS Code Copilot, agy. */
+const SHELL_TOOLS = new Set(["bash", "powershell", "run_in_terminal", "shell", "run_command"]);
 
 /** File tools whose names the regex below does not match. */
 const FILE_TOOLS = new Set(["notebookedit", "multiedit", "ls"]);
@@ -544,7 +546,20 @@ const FILE_TOOL_NAME =
 /** Tools that read file contents in a full tree. */
 const SEARCH_TOOL = /grep|semantic_search/i;
 
-const PATH_KEYS = ["file_path", "filePath", "notebook_path", "path", "dirPath"];
+// agy uses PascalCase keys, for example { Path } or { TargetFile }.
+const PATH_KEYS = [
+  "file_path",
+  "filePath",
+  "notebook_path",
+  "path",
+  "dirPath",
+  "Path",
+  "AbsolutePath",
+  "TargetFile",
+  "DirectoryPath",
+  "SearchPath",
+  "SearchDirectory",
+];
 const PATH_LIST_KEYS = ["filePaths", "files", "paths"];
 
 function opsForTool(lower) {
@@ -619,7 +634,8 @@ export function evaluate(call, options = {}) {
 
   // ---- shell: check each argument token, then check for recursive reads
   if (SHELL_TOOLS.has(lower)) {
-    const cmd = typeof input.command === "string" ? input.command : "";
+    const raw = input.command ?? input.CommandLine;
+    const cmd = typeof raw === "string" ? raw : "";
     if (!cmd.trim()) return null;
     const op = READ | (writeIntent(cmd) ? WRITE : 0);
     const treeChange = treeChangeIntent(cmd);
@@ -665,7 +681,9 @@ export function evaluate(call, options = {}) {
   // A search reads a full tree, so a clean root path is not enough.
   if (st.recursive && SEARCH_TOOL.test(tool)) {
     const rootArg =
-      typeof input.path === "string" && input.path.trim() ? input.path : ".";
+      [input.path, input.Path, input.SearchPath, input.SearchDirectory].find(
+        (v) => typeof v === "string" && v.trim(),
+      ) ?? ".";
     const root = path.resolve(cwd, expandHome(rootArg));
     if (isDir(root)) {
       const hit = dirHasProtected(root, READ, st.rules);
@@ -681,12 +699,14 @@ export function evaluate(call, options = {}) {
 
 /**
  * Normalize hook input from Claude Code (tool_name, tool_input), VS Code Copilot
- * (tool_name, tool_input) and Copilot CLI (toolName, toolArgs as a JSON string).
+ * (tool_name, tool_input), Copilot CLI (toolName, toolArgs as a JSON string) and
+ * agy (toolCall: { name, args }).
  */
 export function parseHookInput(raw) {
   const data = JSON.parse(raw || "{}");
-  const tool = data.tool_name ?? data.toolName ?? "";
-  let input = data.tool_input ?? data.toolArgs ?? data.toolInput ?? {};
+  const tool = data.tool_name ?? data.toolName ?? data.toolCall?.name ?? "";
+  let input =
+    data.tool_input ?? data.toolArgs ?? data.toolInput ?? data.toolCall?.args ?? {};
   if (typeof input === "string") {
     try {
       input = JSON.parse(input);
@@ -694,7 +714,9 @@ export function parseHookInput(raw) {
       input = {};
     }
   }
-  return { tool, input, cwd: data.cwd };
+  // An agy run_command can run in another folder than the agent.
+  const cwd = typeof input?.Cwd === "string" && input.Cwd ? input.Cwd : data.cwd;
+  return { tool, input, cwd };
 }
 
 export async function readStdin() {

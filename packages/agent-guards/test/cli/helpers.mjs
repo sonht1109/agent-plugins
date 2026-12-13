@@ -90,7 +90,7 @@ export function sandbox(tools = []) {
 function parseResults(stdout) {
   const out = {};
   for (const line of String(stdout ?? "").split("\n")) {
-    const m = /^(claude|copilot|opencode|pi)\s+(ok|skipped|failed)\s+(.*)$/.exec(line);
+    const m = /^(claude|copilot|agy|opencode|pi)\s+(ok|skipped|failed)\s+(.*)$/.exec(line);
     if (m) out[m[1]] = { status: m[2], message: m[3] };
   }
   return out;

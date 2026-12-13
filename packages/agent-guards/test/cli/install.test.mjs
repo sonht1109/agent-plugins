@@ -17,6 +17,7 @@ function fullSandbox() {
   box = sandbox(["claude", "pi"]);
   fs.mkdirSync(path.join(box.home, ".copilot"));
   fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
+  fs.mkdirSync(path.join(box.home, ".gemini", "config"), { recursive: true });
   return box;
 }
 
@@ -67,7 +68,7 @@ describe("install", () => {
     box = sandbox();
     const r = box.run(["install", "all"]);
     assert.equal(r.status, 0, r.stderr);
-    for (const tool of ["claude", "copilot", "opencode", "pi"]) {
+    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(r.results[tool]?.status, "skipped", `${tool}: ${r.stdout}`);
     }
     assert.deepEqual(fs.readdirSync(box.home), []);
@@ -77,7 +78,7 @@ describe("install", () => {
     fullSandbox();
     const first = box.run(["install", "all"]);
     assert.equal(first.status, 0, first.stdout + first.stderr);
-    for (const tool of ["claude", "copilot", "opencode", "pi"]) {
+    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(first.results[tool]?.status, "ok", `${tool}: ${first.stdout}`);
     }
     const files = snapshot(box.home);
@@ -113,6 +114,19 @@ describe("install", () => {
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).additionalContext, MASKED_SECRETS_RULE);
+
+    // agy: one named hook that runs the agy adapters from the package.
+    const agy = readJson(path.join(box.home, ".gemini/config/hooks.json"))["agent-guards"];
+    assert.deepEqual(Object.keys(agy), ["SessionStart", "PreToolUse", "PostToolUse"]);
+    assert.equal(agy.PreToolUse[0].matcher, "*");
+    assert.equal(agy.PreToolUse[0].hooks.length, 2);
+    const agyRun = spawnSync("sh", ["-c", agy.SessionStart[0].command], {
+      input: "{}",
+      env: { ...box.env, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
+      encoding: "utf8",
+    });
+    assert.equal(agyRun.status, 0, agyRun.stderr);
+    assert.equal(JSON.parse(agyRun.stdout).injectSteps[0].systemMessage.systemMessage, MASKED_SECRETS_RULE);
   });
 
   test("a failed tool does not stop the others, and the exit code is 1", () => {
@@ -121,7 +135,7 @@ describe("install", () => {
     assert.equal(r.status, 1);
     assert.equal(r.results.claude.status, "failed");
     assert.match(r.results.claude.message, /stub failure/);
-    for (const tool of ["copilot", "opencode", "pi"]) assert.equal(r.results[tool].status, "ok");
+    for (const tool of ["copilot", "agy", "opencode", "pi"]) assert.equal(r.results[tool].status, "ok");
 
     // The marketplace was added. A second run adds only the plugin.
     const retry = box.run(["install", "claude"]);
@@ -152,6 +166,20 @@ describe("install", () => {
     fs.writeFileSync(file, JSON.stringify({ model: "m", plugin: ["other"] }));
     assert.equal(box.run(["install", "opencode"]).results.opencode.status, "ok");
     assert.deepEqual(readJson(file), { model: "m", plugin: ["other", PKG] });
+  });
+
+  test("agy: a hooks.json that does not parse is not edited", () => {
+    fullSandbox();
+    const file = path.join(box.home, ".gemini/config/hooks.json");
+    const text = '{\n  // my hook\n  "mine": {}\n}\n';
+    fs.writeFileSync(file, text);
+    for (const action of ["install", "uninstall"]) {
+      const r = box.run([action, "agy"]);
+      assert.equal(r.status, 0, r.stdout);
+      assert.equal(r.results.agy.status, "skipped");
+      assert.match(r.results.agy.message, /has comments or is not valid JSON/);
+    }
+    assert.equal(fs.readFileSync(file, "utf8"), text);
   });
 
   test("Copilot: an install from an npx cache is refused", () => {
@@ -208,17 +236,20 @@ describe("uninstall", () => {
     const settings = readJson(piSettings);
     settings.packages.unshift("npm:other");
     fs.writeFileSync(piSettings, JSON.stringify(settings));
+    const agyHooks = path.join(box.home, ".gemini/config/hooks.json");
+    fs.writeFileSync(agyHooks, JSON.stringify({ mine: { Stop: [] }, ...readJson(agyHooks) }));
 
     for (let i = 0; i < 2; i++) {
       const r = box.run(["uninstall", "all"]);
       assert.equal(r.status, 0, r.stdout);
-      for (const tool of ["claude", "copilot", "opencode", "pi"]) {
+      for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
         assert.equal(r.results[tool].status, "ok", `${tool}: ${r.stdout}`);
         if (i === 1) assert.match(r.results[tool].message, /not installed/);
       }
     }
     assert.deepEqual(readJson(opencode).plugins, ["other-plugin"]);
     assert.deepEqual(readJson(piSettings).packages, ["npm:other"]);
+    assert.deepEqual(readJson(agyHooks), { mine: { Stop: [] } });
     assert.deepEqual(fs.readdirSync(path.join(box.home, ".copilot/hooks")), ["other.json"]);
     assert.ok(box.calls().includes("claude plugin uninstall agent-guards@agent-plugins"));
     assert.ok(!box.calls().some((c) => c.includes("marketplace remove")));

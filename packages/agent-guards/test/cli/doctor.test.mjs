@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
-import { sandbox } from "./helpers.mjs";
+import { ROOT, sandbox } from "./helpers.mjs";
 
 const KEYWORD = "fixture-keyword-value-1234";
 let box;
@@ -54,15 +54,21 @@ test("shows the version and the state of each tool", () => {
   box = sandbox(["claude", "pi"]);
   fs.mkdirSync(path.join(box.home, ".copilot"));
   fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
+  fs.mkdirSync(path.join(box.home, ".gemini", "config"), { recursive: true });
   assert.equal(box.run(["install", "all"]).status, 0);
-  // A launcher that points to a removed package.
+  assert.match(box.run(["doctor"]).stdout, /agy: hooks in .*hooks\.json\n/);
+  // A launcher and agy hooks that point to a removed package.
   fs.writeFileSync(path.join(box.home, ".copilot/hooks/agent-guards/package-root"), "/no/such/dir\n");
+  const agyFile = path.join(box.home, ".gemini/config/hooks.json");
+  fs.writeFileSync(agyFile, fs.readFileSync(agyFile, "utf8").replaceAll(ROOT, "/no/such/dir"));
 
   const r = box.run(["doctor"]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^agent-guards \d+\.\d+\.\d+/);
   assert.match(r.stdout, /claude: plugin installed/);
   assert.match(r.stdout, /copilot: user hooks: .*broken/);
+  assert.match(r.stdout, /agy: hooks in .*broken: package not found at "\/no\/such\/dir"/);
+  assert.match(r.stdout, /Run "agent-guards install agy" again/);
   assert.match(r.stdout, /opencode: plugin in /);
   assert.match(r.stdout, /pi: package installed/);
   assert.match(r.stdout, /Run "agent-guards install copilot" again/);

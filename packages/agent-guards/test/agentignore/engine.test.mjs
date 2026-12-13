@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluate, parseHookInput } from "../../core/agentignore/engine.mjs";
-import { packageRoot } from "../../core/paths.mjs";
+import { agyHooksFile, packageRoot } from "../../core/paths.mjs";
 
 // ---------------------------------------------------------------------------
 // harness
@@ -705,16 +705,20 @@ describe("self protection", () => {
       }
     });
 
-    test("the Copilot launcher and hooks file are write-protected", () => {
+    test("the Copilot launcher and the Copilot and agy hooks files are write-protected", () => {
       const launcher = path.join(copilotHome, "hooks", "agent-guards");
       const hooksFile = path.join(copilotHome, "hooks", "agent-guards.json");
+      const agyHooks = agyHooksFile();
       for (const cwd of [projB, projG]) {
         allBlocked(cwd, [
           ["write", { path: path.join(launcher, "package-root"), content: "/" }],
           ["write", { path: hooksFile, content: "{}" }],
           ["bash", { command: `rm -rf ${launcher}` }],
+          ["write_file", { Path: agyHooks, Content: "{}" }],
+          ["run_command", { CommandLine: `rm ${agyHooks}` }],
         ]);
         allowed(cwd, "read", { path: hooksFile });
+        allowed(cwd, "read_file", { Path: agyHooks });
       }
       // Other Copilot hook files stay writable.
       allowed(projB, "write", {
@@ -816,6 +820,17 @@ describe("parseHookInput", () => {
       input: { path: "/a/.env" },
       cwd: "/a",
     });
+  });
+
+  test("normalizes the agy shape; a run_command Cwd replaces the agent cwd", () => {
+    const call = (args) =>
+      parseHookInput(JSON.stringify({ toolCall: { name: "run_command", args }, cwd: "/a" }));
+    assert.deepEqual(call({ CommandLine: "cat .env" }), {
+      tool: "run_command",
+      input: { CommandLine: "cat .env" },
+      cwd: "/a",
+    });
+    assert.equal(call({ CommandLine: "cat .env", Cwd: "/b" }).cwd, "/b");
   });
 
   test("a toolArgs string that is not JSON becomes an empty input", () => {

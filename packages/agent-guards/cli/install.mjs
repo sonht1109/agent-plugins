@@ -6,6 +6,8 @@ import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  agyConfigDir,
+  agyHooksFile,
   copilotHome,
   copilotHooksFile,
   copilotLauncherDir,
@@ -13,7 +15,7 @@ import {
   packageRoot,
 } from "../core/paths.mjs";
 
-export const TOOLS = ["claude", "copilot", "opencode", "pi"];
+export const TOOLS = ["claude", "copilot", "agy", "opencode", "pi"];
 export const MARKETPLACE = "agent-plugins";
 export const MARKETPLACE_SOURCE = "sonht1109/agent-plugins";
 export const CLAUDE_PLUGIN = `agent-guards@${MARKETPLACE}`;
@@ -202,6 +204,87 @@ function uninstallCopilot({ project, cwd }) {
 }
 
 // ---------------------------------------------------------------------------
+// agy (Antigravity CLI)
+// ---------------------------------------------------------------------------
+
+/** The key of our entry in the agy hooks.json. Each top-level key is one named hook. */
+export const AGY_HOOK_NAME = "agent-guards";
+
+export function agyHooks(root = packageRoot()) {
+  const node = shellPath(path.join(root, "bin", "global-node.sh"));
+  const hook = (name, mode = "") => ({
+    type: "command",
+    command: `sh ${node} node ${shellPath(path.join(root, "adapters", "agy", `${name}.mjs`))}${mode && ` ${mode}`}`,
+    timeout: 10,
+  });
+  return {
+    SessionStart: [hook("session-start")],
+    PreToolUse: [{ matcher: "*", hooks: [hook("agentignore"), hook("secretmask", "pre")] }],
+    PostToolUse: [{ matcher: "*", hooks: [hook("secretmask", "post")] }],
+  };
+}
+
+/** Reads the agy user hooks.json. A file that does not parse is not edited. */
+export function readAgyHooks() {
+  const file = agyHooksFile();
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err.code === "ENOENT") return { file, config: null };
+    return { file, error: err.code ?? err.message };
+  }
+  try {
+    // agy accepts a file with a byte order mark.
+    const config = JSON.parse(text.replace(/^\u{FEFF}/u, ""));
+    if (!config || typeof config !== "object" || Array.isArray(config))
+      return { file, error: "the file is not a JSON object" };
+    return { file, config };
+  } catch {
+    return { file, error: "the file has comments or is not valid JSON" };
+  }
+}
+
+function installAgy() {
+  const root = packageRoot();
+  if (isNpxPath(root)) {
+    return result(
+      "agy",
+      "failed",
+      `the package runs from an npx cache (${root}), which can be removed at any time. ` +
+        `Run "npm i -g ${PACKAGE_NAME}" first, then "agent-guards install agy"`,
+    );
+  }
+  if (!onPath("agy") && !fs.existsSync(agyConfigDir()))
+    return result("agy", "skipped", `agy CLI not found and ${agyConfigDir()} does not exist`);
+  const { file, config, error } = readAgyHooks();
+  if (error)
+    return result("agy", "skipped", `cannot edit ${file}: ${error}. Add the "${AGY_HOOK_NAME}" hook by hand`);
+  const next = { ...config, [AGY_HOOK_NAME]: agyHooks(root) };
+  try {
+    writeFileIfChanged(file, `${JSON.stringify(next, null, 2)}\n`);
+  } catch (err) {
+    return result("agy", "failed", writeError(err));
+  }
+  return result("agy", "ok", `wrote the "${AGY_HOOK_NAME}" hook in ${file}`);
+}
+
+function uninstallAgy() {
+  const { file, config, error } = readAgyHooks();
+  if (error) return result("agy", "skipped", `cannot edit ${file}: ${error}`);
+  if (!config || !(AGY_HOOK_NAME in config)) return result("agy", "ok", "not installed");
+  const { [AGY_HOOK_NAME]: _ours, ...rest } = config;
+  try {
+    // Remove the file only when our hook was its last entry.
+    if (Object.keys(rest).length) fs.writeFileSync(file, `${JSON.stringify(rest, null, 2)}\n`);
+    else fs.rmSync(file, { force: true });
+  } catch (err) {
+    return result("agy", "failed", `${err.code ?? "ERROR"}: cannot change ${err.path ?? file}`);
+  }
+  return result("agy", "ok", `removed the "${AGY_HOOK_NAME}" hook from ${file}`);
+}
+
+// ---------------------------------------------------------------------------
 // OpenCode
 // ---------------------------------------------------------------------------
 
@@ -339,10 +422,17 @@ function uninstallPi() {
 // ---------------------------------------------------------------------------
 
 const ACTIONS = {
-  install: { claude: installClaude, copilot: installCopilot, opencode: installOpencode, pi: installPi },
+  install: {
+    claude: installClaude,
+    copilot: installCopilot,
+    agy: installAgy,
+    opencode: installOpencode,
+    pi: installPi,
+  },
   uninstall: {
     claude: uninstallClaude,
     copilot: uninstallCopilot,
+    agy: uninstallAgy,
     opencode: uninstallOpencode,
     pi: uninstallPi,
   },

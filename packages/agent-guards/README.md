@@ -5,7 +5,7 @@ Two guards for coding agents, in one package:
 - **agentignore** blocks agent tool calls on protected files and folders. The rules are in `.agentignore` files, with gitignore syntax.
 - **secretmask** hides secrets from the model. It puts a placeholder like `__SECRET_PASSWORD_VALUE_1a2b3c4d5e6f__` in place of each secret in tool output, and puts the real value back before a tool runs.
 
-It works with Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
+It works with Claude Code, GitHub Copilot (CLI and VS Code), agy (the Antigravity CLI), OpenCode, and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
 
 This is a guard, not a sandbox. It does not catch obfuscated access, for example a path built at runtime or an exotic interpreter.
 
@@ -16,7 +16,7 @@ Install the CLI one time, then set up each tool:
 ```sh
 npm i -g @sonht1109/agent-guards
 agent-guards init            # create the global config files
-agent-guards install all     # or: claude | copilot | opencode | pi
+agent-guards install all     # or: claude | copilot | agy | opencode | pi
 agent-guards doctor          # check the setup
 ```
 
@@ -27,15 +27,17 @@ agent-guards doctor          # check the setup
 | Claude Code | Adds the `agent-plugins` marketplace and installs the `agent-guards` plugin | `claude plugin marketplace add sonht1109/agent-plugins` then `claude plugin install agent-guards@agent-plugins` |
 | GitHub Copilot CLI | Writes `~/.copilot/hooks/agent-guards.json` (or `$COPILOT_HOME/hooks/`) and a launcher in `~/.copilot/hooks/agent-guards/` | - |
 | VS Code Copilot | `agent-guards install copilot --project` writes `.github/hooks/agent-guards.json` in the current folder | - |
+| agy | Adds the `agent-guards` hook to `~/.gemini/config/hooks.json`. The other hooks in the file stay | - |
 | OpenCode | Adds `@sonht1109/agent-guards` to the `plugins` list in `~/.config/opencode/opencode.json` (or to the old `plugin` list, if the file uses it) | Add `"plugins": ["@sonht1109/agent-guards"]` |
 | Pi | Runs `pi install npm:@sonht1109/agent-guards` | Same command |
 
 Notes:
 
-- The Copilot hooks run the package from its install folder. Do not install from `npx`, because the npx cache can be removed. `install copilot` refuses an npx path.
+- The Copilot and agy hooks run the package from its install folder. Do not install from `npx`, because the npx cache can be removed. `install copilot` and `install agy` refuse an npx path.
 - If you move or remove the package, the Copilot launcher prints a warning and lets the call continue. Run `agent-guards install copilot` again.
 - You can commit `.github/hooks/agent-guards.json`. It runs the launcher in the home folder of each user. If a user has no launcher, each hook prints a warning and lets the call continue. That user has no guard until they run `agent-guards install copilot`.
-- If `opencode.json` has comments or is not valid JSON, `install opencode` does not change it. It prints the line to add.
+- If you move or remove the package, the agy hooks fail and agy lets each call continue. `agent-guards doctor` shows it. Run `agent-guards install agy` again.
+- If `opencode.json` has comments or is not valid JSON, `install opencode` does not change it. It prints the line to add. `install agy` does the same for the agy `hooks.json`.
 - `agent-guards uninstall <tool|all> [--project]` removes only the entries of this package. The Claude Code marketplace stays.
 
 ## Config
@@ -80,6 +82,7 @@ The agent cannot change or remove the guard files. These paths are always protec
 - Each `.agentignore` file, also one that does not exist yet (write).
 - The global `secretmask.config.json` and the secretmask state dir (read and write).
 - The Copilot launcher: `~/.copilot/hooks/agent-guards/` and `~/.copilot/hooks/agent-guards.json` (write).
+- The agy hooks file: `~/.gemini/config/hooks.json` (write).
 
 A shell command that removes, moves, or changes the mode of a parent folder of a write-protected path above is also blocked, for example `rm -rf ~/.config` or `mv ~/.copilot/hooks x`. If the package is in a project `node_modules`, this also blocks `rm -rf node_modules` in that project.
 
@@ -107,7 +110,7 @@ The config adds your own rules. They work only when `"enabled": true`:
 - Placeholders have the form `__SECRET_<CATEGORY>_<12 hex chars>__`. The same value at the same place gets the same placeholder again.
 - Before a tool runs, the guard puts the real values back. If a placeholder is not known (it expired, or it comes from another session) and `block_unknown_placeholders` is on, the call is denied. The agent must read the source again.
 - Placeholders with the old `__VG_` prefix are always denied. They are never restored.
-- The agent gets a short rule that explains placeholders: at session start (Claude Code, Copilot), in the system prompt (OpenCode, Pi).
+- The agent gets a short rule that explains placeholders: at session start (Claude Code, Copilot, agy), in the system prompt (OpenCode, Pi).
 
 What each tool supports:
 
@@ -116,6 +119,7 @@ What each tool supports:
 | Claude Code | yes | - | yes | - |
 | Copilot CLI | yes | - | yes | - |
 | VS Code Copilot | no (VS Code cannot replace a tool result) | - | yes | - |
+| agy | yes | - | yes | - |
 | OpenCode | yes (history) | yes | yes | yes |
 | Pi | yes | yes | yes | no |
 
@@ -128,14 +132,17 @@ What each tool supports:
 | secretmask cannot mask the output | The output passes through without masking |
 | The Copilot launcher cannot find the package | A warning on stderr. The call continues |
 | A Copilot hook cannot find the launcher | A warning on stderr. The call continues |
+| An agy hook fails, or its package is missing | agy logs the error. The call continues |
 
 ## Known limits
 
 - Windows is not supported. The hooks use `sh`.
 - Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, the guards run twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.
 - Pi: the output of a user `!command` (`bashExecution` messages) is not masked before it goes to the model.
+- agy: when a tool output is too long, agy saves the full output to a file and gives the model a short preview. The preview is masked. The file is not, but when the agent reads it, the read is masked.
+- agy: in headless mode (`agy -p`), a denied tool call stops the run.
 - The shell check reads the command words. It does not expand variables, so `rm -rf $HOME/.config` is not blocked.
-- A Claude Code or Copilot hook runs a new process for each tool call. The secretmask state is kept in the state dir between calls.
+- A Claude Code, Copilot, or agy hook runs a new process for each tool call. The secretmask state is kept in the state dir between calls.
 
 ## Credits
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import {
+  agyHooksFile,
   configDir,
   copilotHooksFile,
   copilotLauncherDir,
@@ -73,6 +74,10 @@ test("Copilot launcher paths follow $COPILOT_HOME", () => {
   assert.equal(copilotHooksFile(), "/home/u/.copilot/hooks/agent-guards.json");
   process.env.COPILOT_HOME = "/opt/copilot";
   assert.equal(copilotHooksFile(), "/opt/copilot/hooks/agent-guards.json");
+});
+
+test("the agy hooks file is the shared agy config in the home folder", () => {
+  assert.equal(agyHooksFile(), "/home/u/.gemini/config/hooks.json");
 });
 
 test("the package root is the folder of the package.json", () => {
