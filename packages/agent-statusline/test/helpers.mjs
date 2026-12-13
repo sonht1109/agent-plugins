@@ -24,9 +24,13 @@ export function tempDir(prefix = "agent-statusline-") {
 }
 
 /** Render one config line and return the first output line, without colors unless `colorLevel` is set. */
-export function renderConfig(input, configInput, { env = {}, git = EMPTY_GIT, width, colorLevel = "none" } = {}) {
+export function renderConfig(
+  input,
+  configInput,
+  { env = {}, git = EMPTY_GIT, width, colorLevel = "none", data: more } = {},
+) {
   const config = normalizeConfig({ separator: "space", ...configInput });
-  const data = buildData(input, env, NOW);
+  const data = { ...buildData(input, env, NOW), ...more };
   data.git = git;
   const lines = renderLines(config, data, { width, colorLevel });
   return colorLevel === "none" ? lines.map(stripAnsi) : lines;

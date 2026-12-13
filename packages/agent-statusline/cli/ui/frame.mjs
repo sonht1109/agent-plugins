@@ -1,39 +1,17 @@
 // Frame layout for the config UI: title, preview, screen body, and hint. No I/O.
-import { visibleWidth } from "../../core/colors.mjs";
+import { cutLine } from "../../core/colors.mjs";
 import { MIN_COLUMNS, MIN_ROWS } from "./labels.mjs";
 import { isTooSmall, screenView, statusLabel } from "./screens.mjs";
 
+export { cutLine };
+
 const MAX_PREVIEW_LINES = 6;
-const RESET = "\x1b[0m";
-const ANSI_AT = /\x1b\[[0-?]*[ -/]*[@-~]/y;
 
 const bold = (text) => `\x1b[1m${text}\x1b[22m`;
 const dim = (text) => `\x1b[2m${text}\x1b[22m`;
 const color = (code, text) => `\x1b[${code}m${text}\x1b[39m`;
 
 const STATUS_COLORS = { "Save failed": 31, Unsaved: 33, Saved: 32, "New file": 36 };
-
-/** Cut `text` to `width` visible characters. ANSI codes stay whole. A cut line ends with "…". */
-export function cutLine(text, width) {
-  if (visibleWidth(text) <= width) return text;
-  let out = "";
-  let count = 0;
-  let i = 0;
-  while (i < text.length && count < width - 1) {
-    ANSI_AT.lastIndex = i;
-    const match = ANSI_AT.exec(text);
-    if (match) {
-      out += match[0];
-      i += match[0].length;
-      continue;
-    }
-    const ch = String.fromCodePoint(text.codePointAt(i));
-    out += ch;
-    count += 1;
-    i += ch.length;
-  }
-  return `${out}${RESET}…`;
-}
 
 /** The first row to show so that `selected` is visible in `height` rows. */
 export function scrollStart(count, selected, height) {

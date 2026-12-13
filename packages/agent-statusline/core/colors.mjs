@@ -66,11 +66,20 @@ export function normalizeColor(value) {
   return code <= 255 ? `ansi256:${code}` : undefined;
 }
 
-function applyOne(text, color, background, level) {
+function applyOne(text, color, background, level, themeFg) {
   if (color.startsWith("pi:")) {
     // pi applies theme colors to the foreground only.
     if (background) return text;
-    return applyOne(text, PI_COLOR_MAP[color.slice(3)] ?? "default", false, level);
+    const name = color.slice(3);
+    // In pi, the pi theme gives the color. In other tools, a fixed ANSI color is used.
+    if (themeFg) {
+      try {
+        return themeFg(name, text);
+      } catch {
+        // Use the fixed ANSI color.
+      }
+    }
+    return applyOne(text, PI_COLOR_MAP[name] ?? "default", false, level);
   }
   if (color.startsWith("ansi256:")) {
     if (level !== "ansi256" && level !== "truecolor") return text;
@@ -82,10 +91,11 @@ function applyOne(text, color, background, level) {
   return `\x1b[${background ? codes[1] : codes[0]}m${text}\x1b[${background ? 49 : 39}m`;
 }
 
-export function applyColors(text, fg, bg, bold, level) {
+/** `themeFg(name, text)` colors a `pi:<name>` foreground. Only pi gives it. */
+export function applyColors(text, fg, bg, bold, level, themeFg) {
   if (level === "none" || text === "") return text;
   let output = text;
-  if (fg && fg !== "default") output = applyOne(output, fg, false, level);
+  if (fg && fg !== "default") output = applyOne(output, fg, false, level, themeFg);
   if (bg && bg !== "default") output = applyOne(output, bg, true, level);
   if (bold) output = `\x1b[1m${output}\x1b[22m`;
   return output;
@@ -100,4 +110,29 @@ export function stripAnsi(text) {
 /** Visible width in code points. Wide characters count as one. */
 export function visibleWidth(text) {
   return [...stripAnsi(text)].length;
+}
+
+const RESET = "\x1b[0m";
+const ANSI_AT = /\x1b\[[0-?]*[ -/]*[@-~]/y;
+
+/** Cut `text` to `width` visible characters. ANSI codes stay whole. A cut line ends with "…". */
+export function cutLine(text, width) {
+  if (visibleWidth(text) <= width) return text;
+  let out = "";
+  let count = 0;
+  let i = 0;
+  while (i < text.length && count < width - 1) {
+    ANSI_AT.lastIndex = i;
+    const match = ANSI_AT.exec(text);
+    if (match) {
+      out += match[0];
+      i += match[0].length;
+      continue;
+    }
+    const ch = String.fromCodePoint(text.codePointAt(i));
+    out += ch;
+    count += 1;
+    i += ch.length;
+  }
+  return `${out}${RESET}…`;
 }

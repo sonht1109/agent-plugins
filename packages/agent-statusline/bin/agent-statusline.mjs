@@ -16,8 +16,13 @@ const USAGE = `Usage:
   agent-statusline --version
 
 init      Create the config file from a preset (default: default).
-install   Set statusLine in the Claude Code settings. --force replaces another
-          statusLine and saves it, so uninstall can put it back.
+install   Add the statusline to a tool:
+            claude    statusLine in ~/.claude/settings.json
+            agy       statusLine in ~/.gemini/antigravity-cli/settings.json
+            pi        a pi package (it replaces the pi footer)
+            opencode  a TUI plugin in ~/.config/opencode/cli.json
+          For claude and agy, --force replaces another statusLine and saves it,
+          so uninstall can put it back.
 preview   Show the statusline for sample data in the current folder.
 config    Edit the config in a terminal UI, with a live preview. Needs an
           interactive terminal.`;

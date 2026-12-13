@@ -3,10 +3,17 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { loadConfig } from "../core/config.mjs";
 import { PI_COLOR_MAP } from "../core/colors.mjs";
-import { claudeSettingsFile, configFile, renderScript } from "../core/paths.mjs";
+import {
+  agySettingsFile,
+  claudeSettingsFile,
+  configFile,
+  opencodeCliFile,
+  piSettingsFile,
+  renderScript,
+} from "../core/paths.mjs";
 import { widgetSpec } from "../core/widgets/registry.mjs";
 import { isRecord, readJson } from "./files.mjs";
-import { isOurCommand } from "./install.mjs";
+import { isOurCommand, onPath, opencodePluginInstalled, piPackages } from "./install.mjs";
 import { sampleInput } from "./sample.mjs";
 
 const COLOR_KEYS = ["fg", "bg", "warningFg", "warningBg", "dangerFg", "dangerBg"];
@@ -15,7 +22,7 @@ const COLOR_KEYS = ["fg", "bg", "warningFg", "warningBg", "dangerFg", "dangerBg"
 // They are a powerline arrow, a Font Awesome icon, and a Material Design icon (Nerd Font v3 or later).
 export const FONT_GLYPHS = ["\u{e0b0}", "\u{f07c}", "\u{f035b}"];
 
-/** Warnings about the config: ignored icon mode, widgets with no data, unknown types, pi colors. */
+/** Warnings about the config: ignored icon mode, unknown types, pi colors. */
 export function configWarnings(config) {
   const warnings = [];
   if (config.iconMode !== "nerd")
@@ -24,8 +31,6 @@ export function configWarnings(config) {
   config.lines.forEach((line, index) => {
     for (const widget of line) {
       if (!widget.enabled) continue;
-      if (widgetSpec(widget.type)?.noData)
-        warnings.push(`widget "${widget.type}" (line ${index + 1}) has no data in Claude Code and shows nothing`);
       for (const key of COLOR_KEYS) {
         const value = widget.options[key];
         if (typeof value === "string" && value.startsWith("pi:")) piColors.add(value);
@@ -58,6 +63,55 @@ function timeRenders(script, env, runs) {
   return { min: Math.min(...times), max: Math.max(...times), failure };
 }
 
+// The agy, pi, and OpenCode setup. A tool that is not on PATH and has no config is not shown.
+function otherToolLines(env, lines, warnings) {
+  const agyFile = agySettingsFile();
+  if (onPath("agy", env) || fs.existsSync(agyFile)) {
+    const settings = readJson(agyFile);
+    const entry = isRecord(settings.value) ? settings.value.statusLine : undefined;
+    if (settings.error) {
+      lines.push(`agy       ${agyFile}: error`);
+      warnings.push(settings.error);
+    } else if (entry === undefined) {
+      lines.push(`agy       ${agyFile}: no statusLine. Run "agent-statusline install agy"`);
+    } else if (!isOurCommand(entry?.command)) {
+      lines.push(`agy       ${agyFile}: statusLine is not from agent-statusline`);
+    } else {
+      lines.push(`agy       ${agyFile}: ok`);
+      const installed = scriptPath(entry.command);
+      if (installed && !fs.existsSync(installed))
+        warnings.push(
+          `the agy statusLine script does not exist: ${installed}. Run "agent-statusline install agy" again`,
+        );
+    }
+  }
+
+  const piFile = piSettingsFile(env);
+  if (onPath("pi", env) || fs.existsSync(piFile)) {
+    const { ours, piFooter, error } = piPackages(env);
+    if (error) {
+      lines.push(`pi        ${piFile}: error`);
+      warnings.push(error);
+    } else if (!ours.length) {
+      lines.push(`pi        ${piFile}: not installed. Run "agent-statusline install pi"`);
+    } else {
+      lines.push(`pi        ${piFile}: ok`);
+      if (piFooter) warnings.push("pi-footer is also installed in pi. Both replace the pi footer. Remove one of them");
+    }
+  }
+
+  const ocFile = opencodeCliFile(env);
+  if (onPath("opencode", env) || fs.existsSync(ocFile)) {
+    const { installed, error } = opencodePluginInstalled(env);
+    if (error) {
+      lines.push(`opencode  ${ocFile}: error`);
+      warnings.push(error);
+    } else {
+      lines.push(`opencode  ${ocFile}: ${installed ? "ok" : 'not installed. Run "agent-statusline install opencode"'}`);
+    }
+  }
+}
+
 export function doctor({ env = process.env, runs = 5 } = {}) {
   const lines = [];
   const warnings = [];
@@ -77,22 +131,31 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
   }
   const enabled = config.lines.flat().filter((w) => w.enabled).length;
   lines.push(`widgets   ${enabled} enabled on ${config.lines.length} lines`);
+  const toolOnly = [
+    ...new Set(
+      config.lines
+        .flat()
+        .filter((w) => w.enabled && widgetSpec(w.type)?.tools)
+        .map((w) => w.type),
+    ),
+  ];
+  if (toolOnly.length) lines.push(`          ${toolOnly.join(", ")}: data only in pi and OpenCode`);
   warnings.push(...configWarnings(config));
 
   const settingsFile = claudeSettingsFile(env);
   const settings = readJson(settingsFile);
   let script = renderScript();
   if (settings.error) {
-    lines.push(`settings  ${settingsFile}: error`);
+    lines.push(`claude    ${settingsFile}: error`);
     warnings.push(settings.error);
   } else {
     const entry = isRecord(settings.value) ? settings.value.statusLine : undefined;
     if (entry === undefined) {
-      lines.push(`settings  ${settingsFile}: no statusLine. Run "agent-statusline install claude"`);
+      lines.push(`claude    ${settingsFile}: no statusLine. Run "agent-statusline install claude"`);
     } else if (!isOurCommand(entry?.command)) {
-      lines.push(`settings  ${settingsFile}: statusLine is not from agent-statusline`);
+      lines.push(`claude    ${settingsFile}: statusLine is not from agent-statusline`);
     } else {
-      lines.push(`settings  ${settingsFile}: ok`);
+      lines.push(`claude    ${settingsFile}: ok`);
       const installed = scriptPath(entry.command);
       if (installed && fs.existsSync(installed)) {
         script = installed;
@@ -104,6 +167,8 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
       }
     }
   }
+
+  otherToolLines(env, lines, warnings);
 
   lines.push(`script    ${script}`);
   if (runs > 0) {

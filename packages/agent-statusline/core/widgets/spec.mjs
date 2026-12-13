@@ -44,7 +44,6 @@ function sanitizeProperty(property, value) {
 
 /** Fill missing options with defaults and replace values that are not valid. */
 export function sanitizeOptions(spec, input = {}) {
-  if (spec.noData) return { ...input };
   const defaults = defaultOptions(spec);
   const merged = { ...defaults, ...input };
   const next = {};
@@ -67,7 +66,8 @@ export function renderValue(spec, options, ctx, value, overrides = {}) {
   if (raw.length === 0 && options.hideWhenEmpty) return undefined;
   if (raw === "0" && options.hideWhenZero) return undefined;
   const display = raw.length === 0 ? (options.text ?? "-") : raw;
-  const icon = spec.icon ?? "";
+  if (display.length === 0) return undefined;
+  const icon = overrides.icon ?? spec.icon ?? "";
   let text;
   if (options.raw === true || ctx.minimalist) text = display;
   else if (options.icon) text = `${options.icon}${display}`;
@@ -79,6 +79,7 @@ export function renderValue(spec, options, ctx, value, overrides = {}) {
     overrides.bg ?? options.bg,
     overrides.bold ?? options.bold,
     ctx.colorLevel,
+    ctx.themeFg,
   );
 }
 
@@ -118,9 +119,4 @@ export function conditionalColors(options, percent) {
     };
   }
   return base;
-}
-
-/** A widget type that pi-footer has but Claude Code gives no data for. */
-export function noDataWidget(type) {
-  return { type, noData: true, baseOptions: [], properties: [], render: () => undefined };
 }

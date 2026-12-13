@@ -1,0 +1,42 @@
+{
+  "cwd": "/work/demo/app",
+  "session_id": "",
+  "conversation_id": "c0ffee00-1111-4222-8333-444444444444",
+  "conversation_title": "fix login bug",
+  "transcript_path": "/tmp/transcript.jsonl",
+  "model": {
+    "id": "Gemini 3 Pro (High)",
+    "display_name": "Gemini 3 Pro (High)",
+    "effort": "high"
+  },
+  "workspace": {
+    "current_dir": "/work/demo/app",
+    "project_dir": "/work/demo/app"
+  },
+  "version": "1.5.15",
+  "context_window": {
+    "total_input_tokens": 45200,
+    "total_output_tokens": 1200,
+    "context_window_size": 1000000,
+    "used_percentage": 4.52,
+    "remaining_percentage": 95.48,
+    "current_usage": {
+      "input_tokens": 200,
+      "output_tokens": 1200,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 45000
+    }
+  },
+  "exceeds_200k_tokens": null,
+  "product": "antigravity",
+  "agent_state": "idle",
+  "vcs": {
+    "type": "git"
+  },
+  "cycle_mode": "auto",
+  "sandbox": {
+    "enabled": false
+  },
+  "cost": 0.125,
+  "terminal_width": 60
+}

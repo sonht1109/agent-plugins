@@ -26,7 +26,7 @@ function sandbox({ config, statusLine }) {
   return env;
 }
 
-test("doctor: warns about icon mode, enabled widgets with no data, unknown types, and pi colors", () => {
+test("doctor: warns about icon mode, unknown types, and pi colors, and lists the pi and OpenCode widgets", () => {
   const env = sandbox({
     config: {
       iconMode: "emoji",
@@ -43,8 +43,8 @@ test("doctor: warns about icon mode, enabled widgets with no data, unknown types
   const { lines, warnings } = doctor({ env, runs: 1 });
   const text = warnings.join("\n");
   assert.match(text, /iconMode "emoji" is ignored/);
-  assert.match(text, /"text-verbosity" \(line 1\) has no data/);
-  assert.doesNotMatch(text, /active-tools/);
+  assert.ok(lines.some((l) => l.trim() === "text-verbosity: data only in pi and OpenCode"));
+  assert.doesNotMatch(lines.join("\n"), /active-tools/);
   assert.match(text, /unknown widget type "weather"/);
   assert.match(text, /"pi:dim" shows as "brightBlack"/);
   assert.ok(lines.some((l) => /^render +1 runs: min \d+ ms, max \d+ ms$/.test(l)));

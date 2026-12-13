@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { presetConfig } from "../../core/config.mjs";
-import { widgetSpec, widgetTypes } from "../../core/widgets/registry.mjs";
+import { widgetTypes } from "../../core/widgets/registry.mjs";
 import { WIDGET_LIST } from "../../cli/ui/labels.mjs";
 import {
   addLine,
@@ -209,7 +209,6 @@ test("config model: global and terminal fields", () => {
   );
 });
 
-test("config labels: the add list has each widget type with data, and only those", () => {
-  const withData = widgetTypes().filter((type) => !widgetSpec(type).noData);
-  assert.deepEqual(WIDGET_LIST.map((x) => x.type).sort(), withData.sort());
+test("config labels: the add list has each widget type", () => {
+  assert.deepEqual(WIDGET_LIST.map((x) => x.type).sort(), widgetTypes().sort());
 });

@@ -1,6 +1,8 @@
 # agent-statusline
 
-A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline). The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
+A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline), agy (the Antigravity CLI), [pi](https://github.com/earendil-works/pi), and [OpenCode](https://opencode.ai) 2. The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
+
+One config file is used by all tools.
 
 - About 50 widgets: model, effort, context, tokens, cost, time, git, rate limits, PR, worktree, and more.
 - 8 presets. See [Presets](#presets).
@@ -8,7 +10,7 @@ A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/status
 - A terminal UI to edit the config, with a live preview. See [Edit the config in a terminal UI](#edit-the-config-in-a-terminal-ui).
 - Nerd Font icons. The `default` preset has no icons, so it works with any font. For the other presets, your terminal font must be a [Nerd Font](https://www.nerdfonts.com/) (v3 or later). Run `agent-statusline doctor` to check it.
 
-> **Do you use pi?** Use [pi-footer](https://github.com/wobondar/pi-footer) in pi. It has more choices: widgets that need pi session data (message counts, token speeds, extension statuses), and pi theme colors. agent-statusline is for Claude Code only.
+> **pi-footer or agent-statusline in pi?** Both replace the pi footer, so install only one. pi-footer has more pi widgets (message counts, token speeds, extension statuses). agent-statusline gives you the same statusline in all your tools.
 
 ## Default preview
 
@@ -16,15 +18,15 @@ With no config file, the `default` preset shows one line (sample data):
 
 ![default preset](https://raw.githubusercontent.com/sonht1109/agent-plugins/main/packages/agent-statusline/docs/presets/default.png)
 
-| Part | Widget |
-| --- | --- |
-| `anthropic/Opus 5.5` | `model-provider` |
-| `high` | `thinking-level` |
+| Part                          | Widget                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `anthropic/Opus 5.5`          | `model-provider`                                                                                        |
+| `high`                        | `thinking-level`                                                                                        |
 | `▓▓░░░░░░░░ 45.2k/200k (23%)` | `context-bar` in `short` mode (tokens in the current context, the context window, and the percent used) |
-| `main` | `git-branch` |
-| `(+9,-3)` | `git-diff` (lines added and removed since HEAD) |
-| `$0.4321` | `cost` |
-| `1h 5m` | `total-time` |
+| `main`                        | `git-branch`                                                                                            |
+| `(+9,-3)`                     | `git-diff` (lines added and removed since HEAD)                                                         |
+| `$0.4321`                     | `cost`                                                                                                  |
+| `1h 5m`                       | `total-time`                                                                                            |
 
 Run `agent-statusline preview` to see it with colors in your terminal.
 
@@ -69,11 +71,20 @@ Create the config from a preset with `agent-statusline init --preset <name>`, or
 ```sh
 npm i -g @sonht1109/agent-statusline
 agent-statusline init                 # default preset
-agent-statusline install claude
+agent-statusline install claude       # or agy, pi, opencode, or all
 agent-statusline config               # optional: change the config in a terminal UI
 ```
 
-Do not run it with `npx`. The `statusLine` command points to the installed files, and the npx cache can be removed at any time.
+Do not run it with `npx`. Each tool points to the installed files, and the npx cache can be removed at any time.
+
+| Tool       | What `install` does                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `claude`   | Sets `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`).                                        |
+| `agy`      | Sets `statusLine` in `~/.gemini/antigravity-cli/settings.json`. The command has the `agy` argument.                            |
+| `pi`       | Runs `pi install <package folder>`. The pi extension replaces the pi footer.                                                   |
+| `opencode` | Adds the package folder to `plugins` in `~/.config/opencode/cli.json` (OpenCode 2). The TUI plugin replaces the prompt footer. |
+
+`install all` skips a tool that is not on `PATH`. Restart pi and OpenCode after the install.
 
 To start from another preset:
 
@@ -83,18 +94,18 @@ agent-statusline init --preset powerline
 
 `init` does not replace an existing config. Add `--force` to replace it.
 
-If `statusLine` is already set in your Claude Code settings, `install claude` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/claude-statusline.backup.json` and replaces it. `uninstall claude` puts the old value back.
+If `statusLine` is already set in your Claude Code or agy settings, `install claude` or `install agy` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/<tool>-statusline.backup.json` and replaces it. `uninstall <tool>` puts the old value back.
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `init [--preset <name>] [--force]` | Create the config file from a preset |
-| `install claude [--force]` | Set `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) |
-| `uninstall claude` | Remove our `statusLine`, or put the old one back |
-| `preview [--input <file.json>]` | Show the statusline for sample data (or your own input) in the current folder |
-| `config` | Edit the config in a terminal UI, with a live preview |
-| `doctor` | Check the config, the settings, and the render time. Show Nerd Font glyphs to check your font |
+| Command                            | What it does                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `init [--preset <name>] [--force]` | Create the config file from a preset                                                                    |
+| `install <tool\|all> [--force]`    | Add the statusline to a tool: `claude`, `agy`, `pi`, or `opencode`. See [Install](#install)             |
+| `uninstall <tool\|all>`            | Remove it. For Claude Code and agy, put the old `statusLine` back                                       |
+| `preview [--input <file.json>]`    | Show the statusline for sample data (or your own input) in the current folder                           |
+| `config`                           | Edit the config in a terminal UI, with a live preview                                                   |
+| `doctor`                           | Check the config, the setup of each tool, and the render time. Show Nerd Font glyphs to check your font |
 
 ## Edit the config in a terminal UI
 
@@ -111,16 +122,16 @@ The UI edits the config file with keys and shows a live preview with sample data
 
 Each screen shows its keys at the bottom. The main keys:
 
-| Key | What it does |
-| --- | --- |
-| ↑/↓ | Select |
-| ←/→ | Change the selected option |
-| enter | Open, edit, or apply |
-| esc | Go back. On the main screen, exit |
-| ctrl+s | Save (main screen) |
-| space | Turn the widget on or off (widgets screen) |
+| Key       | What it does                                      |
+| --------- | ------------------------------------------------- |
+| ↑/↓       | Select                                            |
+| ←/→       | Change the selected option                        |
+| enter     | Open, edit, or apply                              |
+| esc       | Go back. On the main screen, exit                 |
+| ctrl+s    | Save (main screen)                                |
+| space     | Turn the widget on or off (widgets screen)        |
 | a / c / d | Add, clone, or delete (lines and widgets screens) |
-| w / s | Move up or down (lines and widgets screens) |
+| w / s     | Move up or down (lines and widgets screens)       |
 
 Notes:
 
@@ -143,7 +154,7 @@ Edit the file in a text editor, or with `agent-statusline config`. When there is
 See [`examples/config.json.example`](examples/config.json.example). The format is based on the pi-footer format (version 1), so the [pi-footer README](https://github.com/wobondar/pi-footer#readme) is a good reference for the widget options. Differences:
 
 - `iconMode` is read but ignored. Icons are always Nerd Font icons. Set `raw: true` or an `icon` text on a widget to change its icon, or set `minimalist: true` to hide all icons.
-- `pi:<color>` colors (for example `pi:dim`) show as fixed ANSI colors. `doctor` shows the map.
+- `pi:<color>` colors (for example `pi:dim`) use the pi theme in pi. In the other tools, they show as fixed ANSI colors. `doctor` shows the map.
 - `extensionStatusRow` is ignored.
 - `NO_COLOR` turns off all colors.
 
@@ -151,29 +162,51 @@ See [`examples/config.json.example`](examples/config.json.example). The format i
 
 All pi-footer widget options work, for example `raw`, `icon`, `text`, `hideWhenEmpty`, `hideWhenZero`, `fg`, `bg`, `bold`, and the options of each widget.
 
-| Group | Types |
-| --- | --- |
-| Model | `model`, `provider`, `model-provider`, `thinking-level` (the effort level), `context-window` |
-| Session | `cwd`, `cwd-basename`, `session-name`, `session-id`, `total-time`, `elapsed`, `session-start`, `last-activity` |
-| Tokens | `context`, `context-bar`, `context-length`, `context-remaining`, `input-tokens`, `output-tokens`, `total-tokens`, `tokens`, `cache-read`, `cache-write`, `cache-hit-rate`, `cost` |
-| Git | `git-branch`, `git-sha`, `git-status`, `git-clean`, `git-staged`, `git-unstaged`, `git-untracked`, `git-ahead-behind`, `git-insertions`, `git-deletions`, `git-diff`, `git-root`, `git-remote` |
-| Layout | `custom-text`, `separator`, `spacer`, `flex-separator` |
-| Claude Code only | `rate-limit-5h`, `rate-limit-7d`, `pr`, `worktree`, `vim-mode`, `output-style`, `agent-name`, `claude-version`, `lines-changed` |
+| Group            | Types                                                                                                                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model            | `model`, `provider`, `model-provider`, `thinking-level` (the effort level), `context-window`                                                                                                   |
+| Session          | `cwd`, `cwd-basename`, `session-name`, `session-id`, `total-time`, `elapsed`, `session-start`, `last-activity`                                                                                 |
+| Tokens           | `context`, `context-bar`, `context-length`, `context-remaining`, `input-tokens`, `output-tokens`, `total-tokens`, `tokens`, `cache-read`, `cache-write`, `cache-hit-rate`, `cost`              |
+| Git              | `git-branch`, `git-sha`, `git-status`, `git-clean`, `git-staged`, `git-unstaged`, `git-untracked`, `git-ahead-behind`, `git-insertions`, `git-deletions`, `git-diff`, `git-root`, `git-remote` |
+| Layout           | `custom-text`, `separator`, `spacer`, `flex-separator`                                                                                                                                         |
+| Claude Code only | `rate-limit-5h`, `rate-limit-7d`, `pr`, `worktree`, `vim-mode`, `output-style`, `agent-name`, `claude-version`, `lines-changed`                                                                |
+| pi and OpenCode  | `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, `cost-by-provider`, `runtime`                |
+| pi only          | `active-tools`, `text-verbosity`, `event`, `external-status`                                                                                                                                   |
 
-Claude Code only widgets are hidden when Claude Code gives no data for them. For example, rate limits are only for Pro, Max, and Ultra subscribers. The rate limit widgets have a `showReset` option and the same warning and danger color options as `context`.
+A widget is hidden when the tool gives no data for it. For example, rate limits are only for Claude Pro, Max, and Ultra subscribers. The rate limit widgets have a `showReset` option and the same warning and danger color options as `context`. In agy, `claude-version` shows the agy version.
 
-Not the same as in pi:
+The pi and OpenCode widgets are hidden in Claude Code and agy. `doctor` lists the ones that are enabled in your config.
 
-- Token widgets show the tokens of the **current context**, not the session total. Claude Code does not give the session total.
-- `context`, `context-remaining`, `context-bar`, and the conditional colors use the percent from Claude Code. This percent is of the auto-compact window, so it can be higher than tokens divided by the window size.
-- `cache-hit-rate` always uses the last turn.
-- `flex-separator` needs the terminal width. The script tries `COLUMNS`, then the terminal. When both fail, it is one space. If the right side wraps, set `terminal.widthMode` to `full-minus-40`.
+- `messages` shows the user, assistant, and tool result counts, for example `1u/2a/1t`. Set `labelStyle` to `long` for `1 user · 2 asst · 1 tool`.
+- `cost-by-provider` shows the session cost of each provider, for example `anthropic $1.4200 · deepseek $0.0300`. The most expensive is first. Options: `groupBy` (`provider`, `model`, or `provider-model`), `maxItems` (default 3; the rest show as `other`), and `costFormatStyle`. Use it when you change models in a session. In OpenCode, the total can be a little less than `cost`, because `cost` also counts calls that are not in the messages (for example the title).
+- `runtime` shows the project runtime from the files in the current folder, for example `node v24` or `python v3.12`. It runs the version command in the background, at most one time in 10 seconds.
+- `event` and `external-status` show values from other pi extensions. They work as in pi-footer: `event` reads `pi.events.emit("pi-footer:update-widget", { widgetId, value })` with the `widgetId` option, and `external-status` reads the `ctx.ui.setStatus(key, text)` value with the `externalStatusKey` option.
+- `text-verbosity` shows a value only for OpenAI Codex models.
 
-These pi-footer widgets show nothing, because Claude Code has no data for them: `text-verbosity`, `active-tools`, `event`, `external-status`, `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, `runtime`. `doctor` lists the ones that are enabled in your config.
+## Data in each tool
+
+| Data                       | Claude Code and agy                                                   | pi                                                     | OpenCode                                                     |
+| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| Token widgets              | Tokens of the **current context**                                     | Session totals                                         | Session totals. Reasoning tokens count as output             |
+| Context percent            | The percent from the tool (of the auto-compact window in Claude Code) | Context tokens divided by the window                   | Tokens of the last answer divided by the model context limit |
+| `cache-hit-rate`           | Last turn                                                             | Session                                                | Session                                                      |
+| `provider`                 | `anthropic`, `bedrock`, `vertex`, or `foundry`. In agy: `antigravity` | The pi provider                                        | The OpenCode provider                                        |
+| `thinking-level`           | The effort level                                                      | The pi thinking level, for reasoning models            | The model variant                                            |
+| `session-name`             | The session name. In agy: the conversation title                      | The pi session name                                    | The session title                                            |
+| `total-time`               | The session duration                                                  | Time since the first message                           | Time since the session started                               |
+| `cost`, `cost-by-provider` | `cost` only                                                           | All assistant messages and usage entries of the branch | All assistant messages of the session                        |
+| Width for `flex-separator` | `COLUMNS`, then the terminal. agy gives the width                     | The footer width                                       | The terminal width                                           |
+
+Notes:
+
+- When the terminal width is not known, `flex-separator` is one space. If the right side wraps, set `terminal.widthMode` to `full-minus-40`.
+- **pi**: `pi:<color>` colors (for example `pi:dim`) use the pi theme. Lines that are too long are cut at the footer width.
+- **OpenCode**: the plugin replaces the `prompt.footer` slot. This removes the built-in row under the prompt (the spinner, the interrupt hint, and the context and cost text). To keep that row, put the statusline above the prompt with the `placement` and `target` plugin options. It then shows only in a session, not on the home screen. In `cli.json`: `"plugins": [{ "package": "<package folder>", "options": { "placement": "append", "target": "session.composer.top" } }]`. Colors are changed to hex colors. The 16 base colors use a light or dark palette that follows the OpenCode theme, and text with the default color uses the theme text color.
+- **pi and OpenCode**: the config file is read again when it changes. Git runs in the background, so a slow repo does not slow the screen.
 
 ## Speed
 
-Claude Code starts the script again for each update. To keep it fast:
+Claude Code and agy start the script again for each update. To keep it fast:
 
 - Only the git commands that your enabled widgets need run, in parallel. With no git widget, no git command runs.
 - Git results stay in a cache file in `~/.cache/agent-statusline/` for 2 seconds.
@@ -186,7 +219,7 @@ Run `agent-statusline doctor` to see the render time on your machine.
 ## Uninstall
 
 ```sh
-agent-statusline uninstall claude
+agent-statusline uninstall all
 npm rm -g @sonht1109/agent-statusline
 ```
 

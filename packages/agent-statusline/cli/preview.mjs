@@ -4,6 +4,7 @@ import { buildData } from "../core/data.mjs";
 import { EMPTY_GIT, GIT_COMMANDS, getGitInfo, refreshInBackground } from "../core/git.mjs";
 import { cacheDir } from "../core/paths.mjs";
 import { renderLines } from "../core/render.mjs";
+import { detectRuntime } from "../core/runtime.mjs";
 import { statusline } from "../core/statusline.mjs";
 import { sampleInput } from "./sample.mjs";
 
@@ -27,20 +28,44 @@ export async function runPreview({ inputFile, width, env = process.env } = {}) {
   return { code: 0, text: await statusline(text, options) };
 }
 
+// Sample values for the widgets that only pi and OpenCode have data for.
+function sampleSessionData(now) {
+  return {
+    metrics: {
+      userMessages: 4,
+      assistantMessages: 9,
+      toolResults: 12,
+      compactions: 0,
+      inputTokens: 48_000,
+      outputTokens: 6_200,
+      totalTokens: 310_000,
+      firstMs: now - 25 * 60_000,
+      lastMs: now,
+    },
+    costBreakdown: [
+      { provider: "anthropic", model: "claude-opus-5-5", cost: 1.42 },
+      { provider: "deepseek", model: "deepseek-flash", cost: 0.03 },
+    ],
+    activeToolCount: 7,
+    textVerbosity: "low",
+  };
+}
+
 /**
- * Sample data for the config UI, with git data for `cwd`.
+ * Sample data for the config UI, with git and runtime data for `cwd`.
  * Git runs one time here. It reads all git values, because the user can add any git widget later.
  */
 export async function previewData({ cwd = process.cwd(), env = process.env, now = Date.now() } = {}) {
-  const data = buildData(sampleInput(cwd, now), env, now);
-  try {
+  const data = { ...buildData(sampleInput(cwd, now), env, now), ...sampleSessionData(now) };
+  const git = (async () => {
     const dir = cacheDir(env);
     const needed = Object.keys(GIT_COMMANDS);
     const onTimeout = () => refreshInBackground(dir, data.cwd, needed, now);
-    data.git = await getGitInfo(data.cwd, needed, { cacheDir: dir, now, onTimeout });
-  } catch {
-    data.git = { ...EMPTY_GIT, hidden: true };
-  }
+    return getGitInfo(data.cwd, needed, { cacheDir: dir, now, onTimeout });
+  })().catch(() => ({ ...EMPTY_GIT, hidden: true }));
+  const [gitInfo, runtime] = await Promise.all([git, detectRuntime(data.cwd)]);
+  data.git = gitInfo;
+  data.runtime = runtime;
   return data;
 }
 

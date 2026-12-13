@@ -1,10 +1,10 @@
-// One statusline run: Claude Code JSON in, text out.
+// One statusline run: Claude Code or agy JSON in, text out.
 import * as fs from "node:fs";
 import { gitCommandsFor, loadConfig } from "./config.mjs";
-import { buildData } from "./data.mjs";
 import { EMPTY_GIT, getGitInfo, refreshInBackground } from "./git.mjs";
 import { cacheDir, configFile } from "./paths.mjs";
 import { renderLines } from "./render.mjs";
+import { STDIN_SOURCES } from "./sources/index.mjs";
 
 export const BAD_INPUT = "agent-statusline: bad input";
 
@@ -32,11 +32,13 @@ function hasFlex(config) {
 
 /**
  * Never throws. Returns the text to print.
- * Options: `env`, `now`, and `width` (when not given, it is found only if a flex-separator needs it).
+ * Options: `env`, `now`, `source` (`claude` or `agy`, default `claude`), and `width`
+ * (when not given, it is found only if a flex-separator needs it).
  */
 export async function statusline(stdinText, options = {}) {
   const env = options.env ?? process.env;
   const now = options.now ?? Date.now();
+  const build = STDIN_SOURCES[options.source ?? "claude"] ?? STDIN_SOURCES.claude;
   let input;
   try {
     input = JSON.parse(stdinText);
@@ -48,7 +50,7 @@ export async function statusline(stdinText, options = {}) {
   try {
     const { config } = loadConfig(configFile(env));
     if (!config.enabled) return "";
-    const data = buildData(input, env, now);
+    const data = build(input, env, now);
     const needed = gitCommandsFor(config);
     if (needed.length) {
       const dir = cacheDir(env);
@@ -58,7 +60,8 @@ export async function statusline(stdinText, options = {}) {
       data.git = { ...EMPTY_GIT };
     }
     const colorLevel = env.NO_COLOR ? "none" : config.terminal.colorLevel;
-    const width = "width" in options ? options.width : hasFlex(config) ? await terminalWidth(env) : undefined;
+    let width = options.width;
+    if (!("width" in options)) width = data.terminalWidth ?? (hasFlex(config) ? await terminalWidth(env) : undefined);
     return renderLines(config, data, { width, colorLevel }).join("\n");
   } catch {
     return "agent-statusline: error";

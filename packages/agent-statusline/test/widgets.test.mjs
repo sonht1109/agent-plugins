@@ -1,13 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatTime } from "../core/format.mjs";
-import { NO_DATA_TYPES } from "../core/widgets/core.mjs";
 import { fixture, NOW, renderWidget } from "./helpers.mjs";
 
 const full = fixture("full");
 const minimal = fixture("minimal");
 const extras = fixture("extras");
 const RAW = { raw: true };
+
+// Data that only pi and OpenCode give.
+const SESSION = {
+  data: {
+    metrics: {
+      userMessages: 3,
+      assistantMessages: 5,
+      toolResults: 4,
+      compactions: 1,
+      inputTokens: 6000,
+      outputTokens: 1200,
+      totalTokens: 9000,
+      firstMs: NOW - 120_000,
+      lastMs: NOW,
+    },
+    costBreakdown: [
+      { provider: "anthropic", model: "opus", cost: 0.5 },
+      { provider: "deepseek", model: "flash", cost: 0.01 },
+      { provider: "anthropic", model: "haiku", cost: 0.25 },
+      { provider: "openai", model: "gpt", cost: 0.002 },
+      { provider: "google", model: "gemini", cost: 0 },
+    ],
+    activeToolCount: 7,
+    textVerbosity: "low",
+    eventValues: new Map([["event_1", "build ok"]]),
+    extensionStatuses: new Map([["lint", "✓ lint clean"]]),
+    runtime: { name: "python", version: "v3.12.4", icon: "\u{e73c}", color: "pi:warning" },
+  },
+};
 
 const GIT = {
   branch: "main",
@@ -70,7 +98,14 @@ const CASES = [
   ["separator custom", "separator", { separator: "custom", text: "//" }, full, "//"],
   ["separator powerline-right", "separator", { separator: "powerline-right" }, full, "\u{e0b0}"],
   ["git-branch", "git-branch", RAW, full, "main", { git: GIT }],
-  ["git-branch brackets", "git-branch", { ...RAW, gitBranchDisplayStyle: "round-brackets" }, full, "(main)", { git: GIT }],
+  [
+    "git-branch brackets",
+    "git-branch",
+    { ...RAW, gitBranchDisplayStyle: "round-brackets" },
+    full,
+    "(main)",
+    { git: GIT },
+  ],
   [
     "git-branch custom",
     "git-branch",
@@ -110,7 +145,56 @@ const CASES = [
   ["nerd icon", "model", {}, full, "\u{f06a9} Opus 5.5"],
   ["custom icon", "model", { icon: "M:" }, full, "M:Opus 5.5"],
   ["minimalist hides the icon", "model", {}, full, "Opus 5.5", { minimalist: true }],
-  ...NO_DATA_TYPES.map((type) => [`${type} shows nothing`, type, {}, full, ""]),
+  ["messages", "messages", RAW, full, "3u/5a/4t", SESSION],
+  ["messages long labels", "messages", { ...RAW, labelStyle: "long" }, full, "3 user · 5 asst · 4 tool", SESSION],
+  ["messages hidden in Claude Code", "messages", RAW, full, ""],
+  ["user-messages", "user-messages", RAW, full, "3", SESSION],
+  ["assistant-messages", "assistant-messages", RAW, full, "5", SESSION],
+  ["total-messages", "total-messages", RAW, full, "12", SESSION],
+  ["tool-results", "tool-results", RAW, full, "4", SESSION],
+  ["compactions", "compactions", RAW, full, "1", SESSION],
+  ["input-speed", "input-speed", RAW, full, "3k/min", SESSION],
+  ["output-speed", "output-speed", RAW, full, "600/min", SESSION],
+  ["total-speed compact", "total-speed", { ...RAW, tokenFormatStyle: "compact" }, full, "4.5k/min", SESSION],
+  ["active-tools", "active-tools", RAW, full, "7", SESSION],
+  ["text-verbosity", "text-verbosity", RAW, full, "low", SESSION],
+  ["event", "event", { ...RAW, widgetId: "event_1" }, full, "build ok", SESSION],
+  [
+    "external-status trim",
+    "external-status",
+    { ...RAW, externalStatusKey: "lint", trimValue: 2 },
+    full,
+    "lint clean",
+    SESSION,
+  ],
+  ["runtime compact", "runtime", RAW, full, "v3.12", SESSION],
+  ["runtime default style", "runtime", { ...RAW, style: "default" }, full, "python v3.12.4", SESSION],
+  ["runtime icon", "runtime", {}, full, "\u{e73c} v3.12", SESSION],
+  ["cost-by-provider", "cost-by-provider", RAW, full, "anthropic $0.7500 · deepseek $0.0100 · openai $0.0020", SESSION],
+  [
+    "cost-by-provider other",
+    "cost-by-provider",
+    { ...RAW, maxItems: 1 },
+    full,
+    "anthropic $0.7500 · other $0.0120",
+    SESSION,
+  ],
+  [
+    "cost-by-provider model",
+    "cost-by-provider",
+    { ...RAW, groupBy: "model", maxItems: 2 },
+    full,
+    "opus $0.5000 · haiku $0.2500 · other $0.0120",
+    SESSION,
+  ],
+  [
+    "cost-by-provider provider-model",
+    "cost-by-provider",
+    { ...RAW, groupBy: "provider-model", maxItems: 1, costFormatStyle: "compact" },
+    full,
+    "anthropic/opus $0.500 · other $0.262",
+    SESSION,
+  ],
 ];
 
 for (const [name, type, options, input, expected, extra] of CASES) {

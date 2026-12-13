@@ -6,7 +6,7 @@ import { widgetSpec } from "./widgets/registry.mjs";
 
 function renderWidget(widget, data, ctx) {
   const spec = widgetSpec(widget.type);
-  if (!spec || spec.noData) return "";
+  if (!spec) return "";
   if (spec.git && data.git?.hidden) return "";
   try {
     const put = (value, overrides) => renderValue(spec, widget.options, ctx, value, overrides);
@@ -16,10 +16,17 @@ function renderWidget(widget, data, ctx) {
   }
 }
 
-function joinSegments(entries, config, colorLevel) {
+function joinSegments(entries, config, ctx) {
   const segments = entries.filter((entry) => entry.segment.length > 0);
   if (segments.length === 0) return "";
-  const gap = applyColors(separatorText(config.separator), config.separatorFg, config.separatorBg, false, colorLevel);
+  const gap = applyColors(
+    separatorText(config.separator),
+    config.separatorFg,
+    config.separatorBg,
+    false,
+    ctx.colorLevel,
+    ctx.themeFg,
+  );
   let output = segments[0].segment;
   for (let i = 1; i < segments.length; i += 1) {
     if (segments[i - 1].type !== "separator" && segments[i].type !== "separator") output += gap;
@@ -39,10 +46,10 @@ function renderLine(line, config, data, ctx, width) {
     .map((widget) => ({ type: widget.type, segment: renderWidget(widget, data, ctx) }));
 
   const flex = rendered.findIndex((entry) => entry.type === "flex-separator");
-  if (flex === -1) return joinSegments(rendered, config, ctx.colorLevel);
+  if (flex === -1) return joinSegments(rendered, config, ctx);
 
-  const left = joinSegments(rendered.slice(0, flex), config, ctx.colorLevel);
-  const right = joinSegments(rendered.slice(flex + 1), config, ctx.colorLevel);
+  const left = joinSegments(rendered.slice(0, flex), config, ctx);
+  const right = joinSegments(rendered.slice(flex + 1), config, ctx);
   if (!right) return left;
   if (!left) return right;
   const spaces = width ? Math.max(1, width - visibleWidth(left) - visibleWidth(right)) : 1;
@@ -52,10 +59,11 @@ function renderLine(line, config, data, ctx, width) {
 /**
  * The output lines. A line with no visible widget is not included.
  * `width` is the terminal width, or undefined when it is not known.
+ * `themeFg(name, text)` colors the `pi:<name>` colors. Only pi gives it.
  */
-export function renderLines(config, data, { width, colorLevel = config.terminal.colorLevel } = {}) {
+export function renderLines(config, data, { width, colorLevel = config.terminal.colorLevel, themeFg } = {}) {
   if (!config.enabled) return [];
-  const ctx = { minimalist: config.minimalist, colorLevel };
+  const ctx = { minimalist: config.minimalist, colorLevel, themeFg };
   const effective = lineWidth(config, width);
   return config.lines
     .map((line) => renderLine(line, config, data, ctx, effective))

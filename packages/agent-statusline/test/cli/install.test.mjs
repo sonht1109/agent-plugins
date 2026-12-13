@@ -5,12 +5,18 @@ import path from "node:path";
 import { test } from "node:test";
 import { CLI, ROOT, tempDir } from "../helpers.mjs";
 
-/** A temp HOME with its own Claude and XDG dirs. */
+/** A temp HOME with its own Claude and XDG dirs, and fake agy, pi, and opencode commands. */
 function sandbox() {
   const base = tempDir("agent-statusline-cli-");
+  const bin = path.join(base, "bin");
+  fs.mkdirSync(bin);
+  // The fake pi writes its arguments to pi.log.
+  fs.writeFileSync(path.join(bin, "pi"), `#!/bin/sh\necho "$@" >> "${path.join(base, "pi.log")}"\n`, { mode: 0o755 });
+  for (const name of ["agy", "opencode"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
   const env = {
-    PATH: process.env.PATH,
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     HOME: base,
+    PI_CODING_AGENT_DIR: path.join(base, ".pi", "agent"),
     CLAUDE_CONFIG_DIR: path.join(base, ".claude"),
     XDG_CONFIG_HOME: path.join(base, ".config"),
     XDG_CACHE_HOME: path.join(base, ".cache"),
@@ -73,7 +79,14 @@ test("install: another statusLine needs --force, the backup is saved, other keys
 
 test("install: our entry keeps the user's own fields", () => {
   const s = sandbox();
-  s.writeSettings({ statusLine: { type: "command", command: 'node "/old/agent-statusline/bin/render.mjs"', padding: 2, refreshInterval: 5 } });
+  s.writeSettings({
+    statusLine: {
+      type: "command",
+      command: 'node "/old/agent-statusline/bin/render.mjs"',
+      padding: 2,
+      refreshInterval: 5,
+    },
+  });
   assert.equal(s.cli("install", "claude").status, 0);
   const entry = s.readSettings().statusLine;
   assert.equal(entry.padding, 2);
@@ -142,4 +155,53 @@ test("init: default preset, existing file, --preset", () => {
   const unknown = s.cli("init", "--preset", "nope", "--force");
   assert.equal(unknown.status, 1);
   assert.match(unknown.stdout, /unknown preset/);
+});
+
+const posixOnly = { skip: process.platform === "win32" && "the fake commands are shell scripts" };
+
+function writeJsonFile(file, value, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value), mode === undefined ? undefined : { mode });
+}
+
+test("install agy: the agy command goes in the agy settings, with its mode; uninstall removes it", posixOnly, () => {
+  const s = sandbox();
+  const file = path.join(s.base, ".gemini", "antigravity-cli", "settings.json");
+  writeJsonFile(file, { model: "x" }, 0o600);
+  const r = s.cli("install", "agy");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const settings = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(settings.model, "x");
+  assert.equal(settings.statusLine.command, `node "${path.join(ROOT, "bin", "render.mjs")}" agy`);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(s.cli("uninstall", "agy").status, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { model: "x" });
+});
+
+test("install pi: pi install gets the package folder, and pi-footer gives a warning", posixOnly, () => {
+  const s = sandbox();
+  const file = path.join(s.env.PI_CODING_AGENT_DIR, "settings.json");
+  const log = path.join(s.base, "pi.log");
+  writeJsonFile(file, { packages: ["npm:pi-footer"] });
+  const r = s.cli("install", "pi");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /pi-footer is also installed/);
+  assert.equal(fs.readFileSync(log, "utf8"), `install ${ROOT}\n`);
+
+  // pi keeps a local path relative to its settings folder.
+  writeJsonFile(file, { packages: [path.relative(path.dirname(file), ROOT)] });
+  assert.match(s.cli("install", "pi").stdout, /already installed/);
+  assert.equal(s.cli("uninstall", "pi").status, 0);
+  assert.equal(fs.readFileSync(log, "utf8").split("\n")[1], `remove ${ROOT}`);
+});
+
+test("install opencode: the folder is added to cli.json one time; uninstall removes only ours", posixOnly, () => {
+  const s = sandbox();
+  const file = path.join(s.env.XDG_CONFIG_HOME, "opencode", "cli.json");
+  writeJsonFile(file, { plugins: ["other-plugin"], theme: "x" });
+  assert.equal(s.cli("install", "opencode").status, 0);
+  assert.match(s.cli("install", "opencode").stdout, /already/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { plugins: ["other-plugin", ROOT], theme: "x" });
+  assert.equal(s.cli("uninstall", "opencode").status, 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { plugins: ["other-plugin"], theme: "x" });
 });

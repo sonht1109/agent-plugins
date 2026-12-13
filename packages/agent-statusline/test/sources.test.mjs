@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { ansiSegments } from "../core/ansi.mjs";
+import { stripAnsi } from "../core/colors.mjs";
+import { buildAgyData } from "../core/sources/agy.mjs";
+import { buildOpencodeData } from "../core/sources/opencode.mjs";
+import { buildPiData } from "../core/sources/pi.mjs";
+import { statusline } from "../core/statusline.mjs";
+import { fixture, NOW, tempDir } from "./helpers.mjs";
+
+const agy = fixture("agy");
+
+test("agy: the input maps to model, effort, title, cost, and context", () => {
+  const d = buildAgyData(agy, {}, NOW);
+  assert.equal(d.model, "Gemini 3 Pro (High)");
+  assert.equal(d.provider, "antigravity");
+  assert.equal(d.thinkingLevel, "high");
+  assert.equal(d.sessionId, "c0ffee00-1111-4222-8333-444444444444");
+  assert.equal(d.sessionName, "fix login bug");
+  assert.equal(d.costUsd, 0.125);
+  assert.equal(d.contextTokens, 45200);
+  assert.equal(d.contextMaxTokens, 1000000);
+  assert.equal(d.rateLimits, undefined);
+  assert.equal(buildAgyData({ ...agy, cost: { total_cost_usd: 2 } }, {}, NOW).costUsd, 2);
+});
+
+test("agy: statusline uses terminal_width for a flex-separator", async () => {
+  const file = path.join(tempDir(), "config.json");
+  const line = [
+    { type: "model", options: { raw: true } },
+    { type: "flex-separator" },
+    { type: "cost", options: { raw: true } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const out = await statusline(JSON.stringify(agy), { env, now: NOW, source: "agy" });
+  assert.equal(stripAnsi(out).length, 60);
+  assert.match(out, /^Gemini 3 Pro \(High\) +\$0\.1250$/);
+});
+
+function piContext({ reasoning = true, usage = { tokens: 50000, contextWindow: 200000 } } = {}) {
+  const assistant = (input, output, cacheRead, cost, timestamp, provider = "deepseek") => ({
+    message: {
+      role: "assistant",
+      provider,
+      model: `${provider}-model`,
+      timestamp,
+      usage: { input, output, cacheRead, cacheWrite: 0, cost: { total: cost } },
+    },
+  });
+  const ctx = {
+    cwd: "/work/demo/app",
+    model: { id: "deepseek-flash", provider: "deepseek", reasoning, api: "openai-codex-responses" },
+    getContextUsage: () => usage,
+    modelRegistry: { isUsingOAuth: () => true },
+    sessionManager: {
+      getSessionId: () => "s-1",
+      getBranch: () => [
+        { message: { role: "user", timestamp: NOW - 60_000 } },
+        assistant(1000, 200, 3000, 0.01, NOW - 50_000),
+        { message: { role: "toolResult", timestamp: NOW - 40_000 } },
+        { type: "compaction", timestamp: NOW - 30_000 },
+        assistant(500, 100, 4000, 0.02, NOW - 10_000, "anthropic"),
+        {
+          type: "usage",
+          provider: "anthropic",
+          model: "anthropic-model",
+          usage: { cacheRead: 100, cost: { total: 0.005 } },
+        },
+      ],
+    },
+  };
+  const pi = { getThinkingLevel: () => "high", getSessionName: () => "demo", getActiveTools: () => ["read", "bash"] };
+  return { ctx, pi };
+}
+
+test("pi: session totals, counts, cost by provider, context, thinking level, and subscription", () => {
+  const footerData = { getExtensionStatuses: () => new Map([["lint", "ok"]]) };
+  const d = buildPiData({ ...piContext(), footerData, extras: { textVerbosity: "high" }, now: NOW });
+  assert.equal(d.model, "deepseek-flash");
+  assert.equal(d.provider, "deepseek");
+  assert.equal(d.thinkingLevel, "high");
+  assert.equal(d.sessionName, "demo");
+  assert.deepEqual(d.tokens, { input: 1500, output: 300, freshInput: 1500, cacheRead: 7100, cacheWrite: 0 });
+  assert.ok(Math.abs(d.costUsd - 0.035) < 1e-9);
+  assert.deepEqual(d.metrics, {
+    userMessages: 1,
+    assistantMessages: 2,
+    toolResults: 1,
+    compactions: 1,
+    inputTokens: 1500,
+    outputTokens: 300,
+    totalTokens: 8900,
+    firstMs: NOW - 60_000,
+    lastMs: NOW - 10_000,
+  });
+  assert.deepEqual(
+    d.costBreakdown.map((c) => [c.provider, c.model, Math.round(c.cost * 1000)]),
+    [
+      ["deepseek", "deepseek-model", 10],
+      ["anthropic", "anthropic-model", 25],
+    ],
+  );
+  assert.equal(d.activeToolCount, 2);
+  assert.equal(d.textVerbosity, "high");
+  assert.equal(d.extensionStatuses.get("lint"), "ok");
+  assert.equal(d.contextPercent, 25);
+  assert.equal(d.durationMs, 60_000);
+  assert.equal(d.usingSubscription, true);
+  const plain = buildPiData({ ...piContext({ reasoning: false }), now: NOW });
+  assert.equal(plain.thinkingLevel, undefined);
+  assert.equal(plain.textVerbosity, "low", "the default before the first request");
+});
+
+test("pi: an API that throws hides only its value", () => {
+  const { ctx, pi } = piContext();
+  ctx.getContextUsage = () => {
+    throw new Error("gone");
+  };
+  ctx.sessionManager.getBranch = () => {
+    throw new Error("gone");
+  };
+  const d = buildPiData({ ctx, pi, now: NOW });
+  assert.equal(d.contextTokens, undefined);
+  assert.equal(d.costUsd, 0);
+  assert.equal(d.model, "deepseek-flash");
+});
+
+function opencodeContext() {
+  const tokens = (input, output) => ({ input, output, reasoning: 10, cache: { read: 1000, write: 0 } });
+  const session = {
+    id: "ses_1",
+    title: "fix login bug",
+    model: { id: "old-model", providerID: "deepseek" },
+    cost: 0.5,
+    tokens: tokens(3000, 300),
+    time: { created: NOW - 120_000 },
+    location: { directory: "/work/demo/app" },
+  };
+  const messages = [
+    { type: "user", time: { created: NOW - 100_000 } },
+    {
+      type: "assistant",
+      model: { id: "pro", providerID: "openai" },
+      tokens: tokens(1000, 200),
+      cost: 0.25,
+      content: [{ type: "text" }, { type: "tool" }, { type: "tool" }],
+      time: { created: NOW - 90_000, completed: NOW - 80_000 },
+    },
+    { type: "compaction", time: { created: NOW - 70_000 } },
+    {
+      type: "assistant",
+      model: { id: "flash", providerID: "deepseek" },
+      tokens: tokens(2000, 100),
+      cost: 0.5,
+      time: { created: NOW - 60_000, completed: NOW - 50_000 },
+    },
+    { type: "user", time: { created: NOW - 40_000 } },
+  ];
+  return {
+    location: undefined,
+    ui: { model: { current: () => ({ providerID: "deepseek", modelID: "flash", variant: "high" }) } },
+    data: {
+      session: {
+        get: (id) => (id === "ses_1" ? session : undefined),
+        cost: () => 0.75,
+        message: { list: () => messages },
+      },
+      location: {
+        default: () => ({ directory: "/home/user" }),
+        model: {
+          list: () => [
+            { id: "flash", modelID: "flash", providerID: "deepseek", name: "Flash", limit: { context: 100000 } },
+          ],
+        },
+      },
+    },
+  };
+}
+
+test("opencode: selected model, context from the last answer, session totals, counts, and cost by provider", () => {
+  const d = buildOpencodeData({ ctx: opencodeContext(), sessionID: "ses_1", now: NOW });
+  assert.equal(d.model, "Flash");
+  assert.equal(d.provider, "deepseek");
+  assert.equal(d.thinkingLevel, "high");
+  assert.equal(d.cwd, "/work/demo/app");
+  assert.equal(d.sessionName, "fix login bug");
+  assert.equal(d.contextTokens, 3110);
+  assert.equal(d.contextMaxTokens, 100000);
+  assert.equal(d.contextPercent, 3.11);
+  assert.deepEqual(d.tokens, { input: 3000, output: 310, freshInput: 3000, cacheRead: 1000, cacheWrite: 0 });
+  assert.equal(d.costUsd, 0.75);
+  assert.equal(d.durationMs, 120_000);
+  assert.deepEqual(d.metrics, {
+    userMessages: 2,
+    assistantMessages: 2,
+    toolResults: 2,
+    compactions: 1,
+    inputTokens: 3000,
+    outputTokens: 320,
+    totalTokens: 5320,
+    firstMs: NOW - 100_000,
+    lastMs: NOW - 40_000,
+  });
+  assert.deepEqual(d.costBreakdown, [
+    { provider: "openai", model: "pro", cost: 0.25 },
+    { provider: "deepseek", model: "flash", cost: 0.5 },
+  ]);
+});
+
+test("opencode: the home screen has no session data", () => {
+  const d = buildOpencodeData({ ctx: opencodeContext(), sessionID: undefined, now: NOW });
+  assert.equal(d.model, "Flash");
+  assert.equal(d.cwd, "/home/user");
+  assert.equal(d.contextTokens, undefined);
+  assert.equal(d.costUsd, undefined);
+  assert.equal(d.metrics, undefined);
+});
+
+test("ansi: segments get hex colors for each color form, and bold", () => {
+  const line =
+    "\x1b[34mA\x1b[39m B \x1b[38;5;196mC\x1b[39m\x1b[48;5;240m\x1b[1mD\x1b[22m\x1b[49m\x1b[38;2;1;2;3mE\x1b[0m";
+  assert.deepEqual(ansiSegments(line), [
+    { text: "A", fg: "#2472c8", bg: undefined, bold: false },
+    { text: " B ", fg: undefined, bg: undefined, bold: false },
+    { text: "C", fg: "#ff0000", bg: undefined, bold: false },
+    { text: "D", fg: undefined, bg: "#585858", bold: true },
+    { text: "E", fg: "#010203", bg: undefined, bold: false },
+  ]);
+  assert.equal(ansiSegments("\x1b[34mA", "light")[0].fg, "#0451a5");
+});

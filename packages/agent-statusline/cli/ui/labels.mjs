@@ -1,7 +1,7 @@
 // Labels, help text, and key hints for the config UI.
 // They are in cli/ so the statusline render does not load them.
 
-// Group, label, and help for each widget type that has data in Claude Code.
+// Group, label, and help for each widget type.
 const WIDGETS = {
   Model: {
     model: ["Model", "Model name"],
@@ -66,6 +66,23 @@ const WIDGETS = {
     "claude-version": ["Claude version", "Claude Code version"],
     "lines-changed": ["Lines changed", "Lines added and removed in the session"],
   },
+  "pi and OpenCode": {
+    messages: ["Message counts", "User, assistant, and tool counts"],
+    "user-messages": ["User messages", "User message count"],
+    "assistant-messages": ["Assistant messages", "Assistant message count"],
+    "total-messages": ["Total messages", "All messages and tool results"],
+    "tool-results": ["Tool results", "Tool result count"],
+    compactions: ["Compactions", "Compaction count"],
+    "input-speed": ["Input speed", "Input tokens each minute"],
+    "output-speed": ["Output speed", "Output tokens each minute"],
+    "total-speed": ["Total speed", "All tokens each minute"],
+    "cost-by-provider": ["Cost by provider", "Session cost of each provider or model"],
+    runtime: ["Runtime", "Project runtime and version, for example node v24"],
+    "active-tools": ["Active tools", "Count of active tools (pi only)"],
+    "text-verbosity": ["Text verbosity", "Text verbosity of OpenAI Codex models (pi only)"],
+    "external-status": ["Extension status", "A status from another pi extension (pi only)"],
+    event: ["Event value", "A value from another pi extension (pi only)"],
+  },
 };
 
 /** The widgets that the add list shows: `{ type, group, label, help }`. */
@@ -113,6 +130,13 @@ const OPTION_LABELS = {
   gitDiffMode: "Diff style",
   showReset: "Show reset time",
   showState: "Show review state",
+  groupBy: "Group by",
+  labelStyle: "Labels",
+  maxItems: "Most items",
+  displayVersion: "Show version",
+  widgetId: "Widget id",
+  externalStatusKey: "Status key",
+  trimValue: "Remove first characters",
 };
 
 /** The label of an option. Some options have a different meaning in some widgets. */

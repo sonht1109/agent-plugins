@@ -2,7 +2,7 @@
 // Ported from pi-footer src/widgets/core and src/widgets/session.
 import { basename } from "node:path";
 import { formatCwd, formatDuration, formatTime, formatTokenCount } from "../format.mjs";
-import { conditionalColors, contextColorProperties, noDataWidget, tokenFormatProperty } from "./spec.mjs";
+import { conditionalColors, contextColorProperties, tokenFormatProperty } from "./spec.mjs";
 
 const ROBOT = "\u{f06a9}";
 const HOURGLASS = "\u{f13ab}";
@@ -127,23 +127,3 @@ export const coreWidgets = [
     render: (d, o, put) => put(formatTime(d.now)),
   },
 ];
-
-// pi-footer types that have no data in Claude Code, or that are not planned.
-export const NO_DATA_TYPES = [
-  "text-verbosity",
-  "active-tools",
-  "event",
-  "external-status",
-  "messages",
-  "user-messages",
-  "assistant-messages",
-  "total-messages",
-  "tool-results",
-  "compactions",
-  "input-speed",
-  "output-speed",
-  "total-speed",
-  "runtime",
-];
-
-export const noDataWidgets = NO_DATA_TYPES.map(noDataWidget);

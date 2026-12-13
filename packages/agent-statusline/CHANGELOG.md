@@ -4,6 +4,26 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Support for agy (the Antigravity CLI): `install agy` sets the agy `statusLine`. The render script reads the agy input when its first argument is `agy`.
+- Support for pi: a pi extension that replaces the pi footer. `install pi` runs `pi install` with the package folder. `pi:<color>` colors use the pi theme.
+- Support for OpenCode 2: a TUI plugin that replaces the prompt footer. `install opencode` adds it to `~/.config/opencode/cli.json`. The `placement` and `target` plugin options can put it in another slot.
+- `install all` and `uninstall all` include agy, pi, and OpenCode. A tool that is not on `PATH` is skipped.
+- `doctor` shows the setup of agy, pi, and OpenCode, and warns when pi-footer and agent-statusline are both installed in pi.
+- The pi-footer widgets that had no data now show data in pi and OpenCode: `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, and `runtime`. In pi also: `active-tools`, `text-verbosity`, `event`, and `external-status`. The config UI can add them.
+- A `labelStyle` option for `messages`: `long` shows `1 user · 2 asst · 1 tool` in place of `1u/2a/1t`.
+- A `cost-by-provider` widget: the session cost of each provider or model, in pi and OpenCode.
+
+### Changed
+
+- `doctor` shows the Claude Code settings on a `claude` line, not a `settings` line.
+- `doctor` lists the enabled widgets that have data only in pi and OpenCode. It does not show them as warnings.
+- In pi, the `cost` widget and the token widgets also count usage entries (for example cache warming), as pi does.
+- The backup of an old `statusLine` is `<tool>-statusline.backup.json`. The Claude Code file name does not change.
+
 ## [0.1.3] - 2026-12-13
 
 ### Added

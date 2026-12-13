@@ -22,8 +22,9 @@ export function configFile(env = process.env) {
   return path.join(configDir(env), "config.json");
 }
 
-export function backupFile(env = process.env) {
-  return path.join(configDir(env), "claude-statusline.backup.json");
+/** The file that keeps the old statusLine of a tool, so uninstall can put it back. */
+export function backupFile(env = process.env, tool = "claude") {
+  return path.join(configDir(env), `${tool}-statusline.backup.json`);
 }
 
 export function cacheDir(env = process.env) {
@@ -34,6 +35,21 @@ export function cacheDir(env = process.env) {
 export function claudeSettingsFile(env = process.env) {
   const dir = env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), ".claude");
   return path.join(dir, "settings.json");
+}
+
+export function agySettingsFile() {
+  return path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
+}
+
+export function piSettingsFile(env = process.env) {
+  const dir = env.PI_CODING_AGENT_DIR ? path.resolve(env.PI_CODING_AGENT_DIR) : path.join(os.homedir(), ".pi", "agent");
+  return path.join(dir, "settings.json");
+}
+
+/** The OpenCode TUI config. OpenCode reads TUI plugins from cli.json, not from opencode.json. */
+export function opencodeCliFile(env = process.env) {
+  const xdg = xdgDir(env, "XDG_CONFIG_HOME");
+  return path.join(xdg || path.join(os.homedir(), ".config"), "opencode", "cli.json");
 }
 
 /** The real path of the package folder. */

@@ -15,10 +15,35 @@ const PI_FOOTER_CONFIG = {
   preset: "default",
   lines: [
     [
-      { id: "cwd-a", type: "cwd", enabled: true, options: { raw: false, icon: "", fg: "blue", bg: "default", bold: false, cwdDisplayStyle: "default", segments: 2 } },
-      { id: "branch-a", type: "git-branch", enabled: true, options: { hideWhenEmpty: false, gitBranchDisplayStyle: "default", surroundLeft: "", surroundRight: "" } },
+      {
+        id: "cwd-a",
+        type: "cwd",
+        enabled: true,
+        options: {
+          raw: false,
+          icon: "",
+          fg: "blue",
+          bg: "default",
+          bold: false,
+          cwdDisplayStyle: "default",
+          segments: 2,
+        },
+      },
+      {
+        id: "branch-a",
+        type: "git-branch",
+        enabled: true,
+        options: { hideWhenEmpty: false, gitBranchDisplayStyle: "default", surroundLeft: "", surroundRight: "" },
+      },
     ],
-    [{ id: "bar-a", type: "context-bar", enabled: true, options: { contextBarMode: "default", contextWarningPercent: 70 } }],
+    [
+      {
+        id: "bar-a",
+        type: "context-bar",
+        enabled: true,
+        options: { contextBarMode: "default", contextWarningPercent: 70 },
+      },
+    ],
     [
       { id: "mp-a", type: "model-provider", enabled: true, options: { fg: "cyan" } },
       { id: "tv-a", type: "text-verbosity", enabled: true, options: { fg: "cyan" } },
@@ -73,7 +98,10 @@ test("config: missing options get defaults and values that are not valid are rep
 
 test("config: unknown widget types and items without a type are skipped", () => {
   const config = normalizeConfig({ lines: [[{ type: "weather" }, { options: {} }, "x", { type: "model" }]] });
-  assert.deepEqual(config.lines[0].map((w) => w.type), ["model"]);
+  assert.deepEqual(
+    config.lines[0].map((w) => w.type),
+    ["model"],
+  );
   assert.deepEqual(config.unknownTypes, ["weather"]);
 });
 
@@ -97,13 +125,13 @@ test("config: a missing file gives the default preset, a bad file also gives an 
   assert.ok(bad.config.lines.flat().length > 0);
 });
 
-test("config: every preset loads, with known widget types that have data", () => {
+test("config: every preset loads, with known widget types that have data in all tools", () => {
   for (const name of Object.keys(loadPresets())) {
     const config = presetConfig(name);
     assert.ok(config.lines.flat().length > 0, name);
     for (const widget of config.lines.flat()) {
       const spec = widgetSpec(widget.type);
-      assert.ok(spec && !spec.noData, `${name}: ${widget.type}`);
+      assert.ok(spec && !spec.tools, `${name}: ${widget.type}`);
     }
   }
 });
@@ -111,12 +139,7 @@ test("config: every preset loads, with known widget types that have data", () =>
 test("config: gitCommandsFor lists only the commands of enabled widgets", () => {
   const config = normalizeConfig({
     lines: [
-      [
-        { type: "git-branch" },
-        { type: "git-status" },
-        { type: "git-diff", enabled: false },
-        { type: "git-root" },
-      ],
+      [{ type: "git-branch" }, { type: "git-status" }, { type: "git-diff", enabled: false }, { type: "git-root" }],
     ],
   });
   assert.deepEqual(gitCommandsFor(config), ["status", "root"]);
