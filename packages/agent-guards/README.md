@@ -40,6 +40,34 @@ Notes:
 - If `opencode.json` has comments or is not valid JSON, `install opencode` does not change it. It prints the line to add. `install agy` does the same for the agy `hooks.json`.
 - `agent-guards uninstall <tool|all> [--project]` removes only the entries of this package. The Claude Code marketplace stays.
 
+## Update
+
+Each tool keeps its own copy of the package. Update the CLI and all copies with one command:
+
+```sh
+agent-guards update          # or: agent-guards update <tool>
+agent-guards doctor          # show the version of each copy
+```
+
+`update` first runs `npm i -g @sonht1109/agent-guards@latest`. Then it updates the copy of each tool:
+
+| Tool | What `update` does |
+| --- | --- |
+| Claude Code | Runs `claude plugin marketplace update agent-plugins`, then `claude plugin update agent-guards@agent-plugins`. Restart Claude Code |
+| GitHub Copilot, agy | The hooks run the global package, so `npm i -g` updates them. `update` writes the hook files again. If the hooks use another package folder, `update` does not change them |
+| OpenCode | Runs `opencode plugin update @sonht1109/agent-guards`. If that fails, it removes only the cache of this package (`~/.cache/opencode/npm/@sonht1109/agent-guards@latest`), and OpenCode installs the latest version when it starts. A pinned version, for example `@sonht1109/agent-guards@0.1.0`, is not changed. Restart OpenCode |
+| Pi | Runs `pi update --extension npm:@sonht1109/agent-guards`. Restart pi |
+
+Notes:
+
+- A tool that is not installed is skipped. If one step fails, the other steps still run, and the exit code is 1.
+- If npm fails (for example, no network or no write access), `update` still updates the tools from their own sources.
+- `update` refuses to run from an npx cache.
+- When npm installs a new version of the CLI that runs, the new CLI updates the tools.
+- `--skip-global` does not run npm.
+- The Claude Code marketplace and Pi can get a new version some minutes after npm. Then `update` tells you that a copy is still older. Run it again later.
+- `doctor` shows the version of each copy. It warns when a copy is older than the CLI, and shows the command that fixes it.
+
 ## Config
 
 | What | Path | Override |

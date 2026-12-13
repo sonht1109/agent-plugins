@@ -56,7 +56,13 @@ test("shows the version and the state of each tool", () => {
   fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
   fs.mkdirSync(path.join(box.home, ".gemini", "config"), { recursive: true });
   assert.equal(box.run(["install", "all"]).status, 0);
-  assert.match(box.run(["doctor"]).stdout, /agy: hooks in .*hooks\.json\n/);
+  const installed = box.run(["doctor"]).stdout;
+  assert.match(installed, /agy: hooks in .*hooks\.json, version \d+\.\d+\.\d+\n/);
+  // The stub CLIs install version 0.0.1 of the Claude Code plugin and the Pi package.
+  assert.match(installed, /claude: plugin installed, version 0\.0\.1/);
+  assert.match(installed, /pi: package installed, version 0\.0\.1/);
+  assert.match(installed, /The Claude Code plugin is 0\.0\.1, older than agent-guards .*Run "agent-guards update claude"/);
+  assert.match(installed, /The Pi package is 0\.0\.1, older than .*Run "agent-guards update pi"/);
   // A launcher and agy hooks that point to a removed package.
   fs.writeFileSync(path.join(box.home, ".copilot/hooks/agent-guards/package-root"), "/no/such/dir\n");
   const agyFile = path.join(box.home, ".gemini/config/hooks.json");

@@ -4,6 +4,17 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `agent-guards update [tool|all]`: runs `npm i -g @sonht1109/agent-guards@latest`, then updates the copy of each tool. Claude Code: `claude plugin marketplace update` and `claude plugin update`. Copilot and agy: writes the hook files again. OpenCode: `opencode plugin update`, and if that fails, removes only the cache of this package. Pi: `pi update --extension`. A tool that is not installed is skipped. A failed step does not stop the other steps. `--skip-global` does not run npm.
+- `doctor` shows the version of each tool's copy. It warns when a copy is older than the CLI.
+
+### Fixed
+
+- OpenCode: a plugin entry in the `{ "package": "..." }` form is found as this package.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

@@ -4,16 +4,23 @@ import * as fs from "node:fs";
 import { doctor } from "../cli/doctor.mjs";
 import { init } from "../cli/init.mjs";
 import { runAction, TOOLS } from "../cli/install.mjs";
+import { runUpdate } from "../cli/update.mjs";
 
 const USAGE = `Usage:
   agent-guards init
   agent-guards install   <${TOOLS.join("|")}|all> [--project]
   agent-guards uninstall <${TOOLS.join("|")}|all> [--project]
+  agent-guards update    [${TOOLS.join("|")}|all] [--skip-global]
   agent-guards doctor
   agent-guards --version
 
 --project is only for copilot: it writes .github/hooks/agent-guards.json in the
-current folder (for VS Code).`;
+current folder (for VS Code).
+
+update runs "npm i -g @sonht1109/agent-guards@latest", then updates the copy
+of each tool (default: all). --skip-global does not run npm.`;
+
+const printResult = (r) => console.log(`${r.tool.padEnd(8)} ${r.status.padEnd(7)} ${r.message}`);
 
 async function main(argv) {
   const flags = argv.filter((a) => a.startsWith("-"));
@@ -48,8 +55,16 @@ async function main(argv) {
       return 1;
     }
     const results = await runAction(cmd, target, { project: flags.includes("--project") });
-    for (const r of results) console.log(`${r.tool.padEnd(8)} ${r.status.padEnd(7)} ${r.message}`);
+    for (const r of results) printResult(r);
     return results.some((r) => r.status === "failed") ? 1 : 0;
+  }
+
+  if (cmd === "update") {
+    if (target && target !== "all" && !TOOLS.includes(target)) {
+      console.error(USAGE);
+      return 1;
+    }
+    return runUpdate(target ?? "all", { skipGlobal: flags.includes("--skip-global"), onResult: printResult });
   }
 
   if (cmd === "doctor") {

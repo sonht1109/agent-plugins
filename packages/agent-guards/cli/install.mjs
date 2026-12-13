@@ -39,11 +39,11 @@ export function onPath(cmd) {
   return false;
 }
 
-function run(cmd, args) {
+export function run(cmd, args) {
   return spawnSync(cmd, args, { encoding: "utf8", timeout: 300_000 });
 }
 
-function lastLines(r) {
+export function lastLines(r) {
   const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim();
   const tail = text.split("\n").slice(-3).join(" ").trim();
   return tail || r.error?.message || `exit ${r.status}`;
@@ -154,7 +154,7 @@ export function copilotHooks(launcher = path.join(copilotLauncherDir(), "launch.
   };
 }
 
-const isNpxPath = (dir) => dir.split(path.sep).includes("_npx");
+export const isNpxPath = (dir) => dir.split(path.sep).includes("_npx");
 
 function installCopilot({ project, cwd }) {
   const root = packageRoot();
@@ -222,6 +222,13 @@ export function agyHooks(root = packageRoot()) {
     PreToolUse: [{ matcher: "*", hooks: [hook("agentignore"), hook("secretmask", "pre")] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("secretmask", "post")] }],
   };
+}
+
+/** The package folder in an agy hook command, or "" when it has none. */
+export function agyHookRoot(command) {
+  const m = /"([^"]+)\/adapters\/agy\/[a-z-]+\.mjs"/.exec(String(command ?? ""));
+  if (!m) return "";
+  return m[1].replace(/^\$HOME(?=\/)/, os.homedir()).replace(/\\(["\\$`])/g, "$1");
 }
 
 /** Reads the agy user hooks.json. A file that does not parse is not edited. */
@@ -295,8 +302,14 @@ export function opencodeConfigDir() {
     : path.join(os.homedir(), ".config", "opencode");
 }
 
-const pluginName = (entry) =>
-  typeof entry === "string" ? entry : Array.isArray(entry) ? String(entry[0] ?? "") : "";
+export const pluginName = (entry) =>
+  typeof entry === "string"
+    ? entry
+    : Array.isArray(entry)
+      ? String(entry[0] ?? "")
+      : typeof entry?.package === "string"
+        ? entry.package
+        : "";
 
 export const isOurPlugin = (entry) => {
   const name = pluginName(entry);
@@ -389,17 +402,21 @@ export function piSettingsFile() {
   return path.join(dir, "settings.json");
 }
 
-export function piPackageInstalled() {
+/** Our package source in the Pi settings, for example "npm:@sonht1109/agent-guards", or "". */
+export function piPackageSource() {
   try {
     const settings = JSON.parse(fs.readFileSync(piSettingsFile(), "utf8"));
-    return (settings?.packages ?? []).some((p) => {
+    for (const p of settings?.packages ?? []) {
       const source = typeof p === "string" ? p : p?.source;
-      return source === PI_SOURCE || String(source ?? "").startsWith(`${PI_SOURCE}@`);
-    });
+      if (source === PI_SOURCE || String(source ?? "").startsWith(`${PI_SOURCE}@`)) return source;
+    }
   } catch {
-    return false;
+    // No settings file, or it does not parse.
   }
+  return "";
 }
+
+export const piPackageInstalled = () => Boolean(piPackageSource());
 
 function installPi() {
   if (!onPath("pi")) return result("pi", "skipped", "pi CLI not found");

@@ -2,13 +2,11 @@
 // of each tool. It never prints secret values or keyword values.
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   AGENTIGNORE_FILE,
   configDir,
   copilotHooksFile,
-  copilotLauncherDir,
   globalFile,
   packageRoot,
   SECRETMASK_CONFIG_FILE,
@@ -17,14 +15,22 @@ import {
 import { loadConfig } from "../core/secretmask/engine.mjs";
 import {
   AGY_HOOK_NAME,
+  agyHookRoot,
   claudePlugin,
-  isOurPlugin,
   onPath,
   piPackageInstalled,
   PROJECT_HOOKS_FILE,
   readAgyHooks,
   readOpencodeConfig,
 } from "./install.mjs";
+import {
+  compareVersions,
+  copilotPackageRoot,
+  opencodePackageRoot,
+  opencodeSpec,
+  piPackageRoot,
+  readVersion,
+} from "./update.mjs";
 
 const count = (value) => (Array.isArray(value) ? value.length : 0);
 
@@ -36,6 +42,15 @@ function packageVersion() {
     return "unknown";
   }
 }
+
+/** Adds a warning when the copy of a tool is older than this CLI. */
+function olderWarning(warnings, what, version, fix) {
+  const cli = packageVersion();
+  if (version && cli !== "unknown" && compareVersions(version, cli) < 0)
+    warnings.push(`${what} is ${version}, older than agent-guards ${cli}. Run "${fix}"`);
+}
+
+const versionText = (version) => `version ${version || "unknown"}`;
 
 function git(cwd, args) {
   return spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -70,21 +85,16 @@ const KIT_HOOK_NAMES = ["agentignore-guard.mjs", "vibeguard.mjs", "secretmask.mj
 function copilotState(cwd, warnings) {
   const lines = [];
   const hooksFile = copilotHooksFile();
-  const rootFile = path.join(copilotLauncherDir(), "package-root");
   if (fs.existsSync(hooksFile)) {
-    let root = "";
-    try {
-      root = fs.readFileSync(rootFile, "utf8").trim();
-    } catch {
-      // The launcher is missing.
-    }
+    const root = copilotPackageRoot();
     if (!root || !fs.existsSync(path.join(root, "adapters", "copilot"))) {
       lines.push(`user hooks: ${hooksFile} (broken: package not found at "${root}")`);
       warnings.push(`Copilot hooks point to a missing package. Run "agent-guards install copilot" again`);
-    } else if (root !== packageRoot()) {
-      lines.push(`user hooks: ${hooksFile} (package: ${root})`);
     } else {
-      lines.push(`user hooks: ${hooksFile}`);
+      const version = readVersion(root);
+      olderWarning(warnings, "The package of the Copilot hooks", version, "agent-guards update copilot");
+      const other = root !== packageRoot() ? ` (package: ${root})` : "";
+      lines.push(`user hooks: ${hooksFile}${other}, ${versionText(version)}`);
     }
   } else {
     lines.push("user hooks: not installed");
@@ -105,21 +115,15 @@ function claudeState(cwd, warnings) {
   if (!onPath("claude")) return "claude CLI not found";
   const plugin = claudePlugin();
   if (!plugin) return "plugin not installed";
+  olderWarning(warnings, "The Claude Code plugin", plugin.version, "agent-guards update claude");
   if (plugin.enabled === false) {
     warnings.push(`The Claude Code plugin is disabled, so no guard runs. Run "agent-guards install claude"`);
-    return "plugin installed (disabled)";
+    return `plugin installed (disabled), ${versionText(plugin.version)}`;
   }
   const settings = path.join(cwd, ".claude", "settings.json");
   if (fileMentions(settings, KIT_HOOK_NAMES))
     warnings.push(`${settings} also runs guard hooks. The guards run twice`);
-  return "plugin installed";
-}
-
-/** The package folder in an agy hook command, or "" when it has none. */
-function agyHookRoot(command) {
-  const m = /"([^"]+)\/adapters\/agy\/[a-z-]+\.mjs"/.exec(String(command ?? ""));
-  if (!m) return "";
-  return m[1].replace(/^\$HOME(?=\/)/, os.homedir()).replace(/\\(["\\$`])/g, "$1");
+  return `plugin installed, ${versionText(plugin.version)}`;
 }
 
 function agyState(warnings) {
@@ -136,23 +140,30 @@ function agyState(warnings) {
     warnings.push(`agy hooks point to a missing package. Run "agent-guards install agy" again`);
     return `hooks in ${file} (broken: package not found at "${root}")`;
   }
-  if (root !== packageRoot()) return `hooks in ${file} (package: ${root})`;
-  return `hooks in ${file}`;
+  const version = readVersion(root);
+  olderWarning(warnings, "The package of the agy hooks", version, "agent-guards update agy");
+  const other = root !== packageRoot() ? ` (package: ${root})` : "";
+  return `hooks in ${file}${other}, ${versionText(version)}`;
 }
 
-function opencodeState() {
+function opencodeState(warnings) {
   const { file, config, error } = readOpencodeConfig();
   if (error) return `cannot check ${file}: ${error}`;
   if (!config) return "not configured";
-  const listed = ["plugin", "plugins"].some(
-    (key) => Array.isArray(config[key]) && config[key].some(isOurPlugin),
-  );
-  return listed ? `plugin in ${file}` : `not in ${file}`;
+  const spec = opencodeSpec(config);
+  if (!spec) return `not in ${file}`;
+  const version = readVersion(opencodePackageRoot(spec));
+  if (!version) return `plugin in ${file}, not installed by OpenCode yet`;
+  olderWarning(warnings, "The OpenCode plugin", version, "agent-guards update opencode");
+  return `plugin in ${file}, ${versionText(version)}`;
 }
 
-function piState() {
+function piState(warnings) {
   if (!onPath("pi")) return "pi CLI not found";
-  return piPackageInstalled() ? "package installed" : "package not installed";
+  if (!piPackageInstalled()) return "package not installed";
+  const version = readVersion(piPackageRoot());
+  olderWarning(warnings, "The Pi package", version, "agent-guards update pi");
+  return `package installed, ${versionText(version)}`;
 }
 
 /** @returns {{ lines: string[], warnings: string[] }} */
@@ -191,8 +202,8 @@ export function doctor({ cwd = process.cwd() } = {}) {
   lines.push(`  claude: ${claudeState(cwd, warnings)}`);
   lines.push(`  copilot: ${copilotState(cwd, warnings)}`);
   lines.push(`  agy: ${agyState(warnings)}`);
-  lines.push(`  opencode: ${opencodeState()}`);
-  lines.push(`  pi: ${piState()}`);
+  lines.push(`  opencode: ${opencodeState(warnings)}`);
+  lines.push(`  pi: ${piState(warnings)}`);
 
   return { lines, warnings };
 }

@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { readJson, ROOT, sandbox } from "./helpers.mjs";
+import { readJson, ROOT, sandbox, VERSION } from "./helpers.mjs";
 
 const PKG = "@sonht1109/agent-guards";
 let box;
@@ -14,12 +14,29 @@ afterEach(() => box?.cleanup());
 
 /** A sandbox where every tool is installed. */
 function fullSandbox() {
-  box = sandbox(["claude", "pi"]);
+  box = sandbox(["claude", "pi", "opencode", "npm"]);
   fs.mkdirSync(path.join(box.home, ".copilot"));
   fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
   fs.mkdirSync(path.join(box.home, ".gemini", "config"), { recursive: true });
   return box;
 }
+
+/** Copies the package files into <dir>/@sonht1109/agent-guards. */
+function copyPackage(dir) {
+  const copy = path.join(dir, PKG);
+  fs.mkdirSync(copy, { recursive: true });
+  for (const name of ["package.json", "bin", "cli", "core", "adapters", "examples"]) {
+    fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
+  }
+  return copy;
+}
+
+function writeVersion(dir, version) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: PKG, version }));
+}
+
+const opencodeCache = () => path.join(box.home, ".cache/opencode/npm", `${PKG}@latest`);
 
 const snapshot = (dir) => {
   const out = {};
@@ -70,6 +87,13 @@ describe("install", () => {
     assert.equal(r.status, 0, r.stderr);
     for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(r.results[tool]?.status, "skipped", `${tool}: ${r.stdout}`);
+    }
+    // Without npm, update fails the global step and still checks each tool.
+    const update = box.run(["update"]);
+    assert.equal(update.status, 1, update.stdout);
+    assert.match(update.results.npm.message, /npm not found/);
+    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
+      assert.equal(update.results[tool]?.status, "skipped", `${tool}: ${update.stdout}`);
     }
     assert.deepEqual(fs.readdirSync(box.home), []);
   });
@@ -182,22 +206,25 @@ describe("install", () => {
     assert.equal(fs.readFileSync(file, "utf8"), text);
   });
 
-  test("Copilot: an install from an npx cache is refused", () => {
-    box = sandbox();
-    const copy = path.join(box.base, "_npx", "abc", "node_modules", "@sonht1109", "agent-guards");
-    fs.mkdirSync(copy, { recursive: true });
-    for (const name of ["package.json", "bin", "cli", "core", "adapters", "examples"]) {
-      fs.cpSync(path.join(ROOT, name), path.join(copy, name), { recursive: true });
-    }
+  test("Copilot: an install from an npx cache is refused, and so is an update", () => {
+    box = sandbox(["npm"]);
+    const copy = copyPackage(path.join(box.base, "_npx", "abc", "node_modules"));
     fs.mkdirSync(path.join(box.home, ".copilot"));
-    const r = spawnSync(process.execPath, [path.join(copy, "bin/agent-guards.mjs"), "install", "copilot"], {
-      cwd: box.cwd,
-      env: box.env,
-      encoding: "utf8",
-    });
+    const cli = (...args) =>
+      spawnSync(process.execPath, [path.join(copy, "bin/agent-guards.mjs"), ...args], {
+        cwd: box.cwd,
+        env: box.env,
+        encoding: "utf8",
+      });
+    const r = cli("install", "copilot");
     assert.equal(r.status, 1);
     assert.match(r.stdout, /copilot\s+failed .*npm i -g @sonht1109\/agent-guards/);
     assert.equal(fs.existsSync(path.join(box.home, ".copilot/hooks")), false);
+
+    const update = cli("update");
+    assert.equal(update.status, 1);
+    assert.match(update.stdout, /npm\s+failed .*npx cache/);
+    assert.deepEqual(box.calls(), []);
   });
 
   test("--project writes the Copilot project hooks file; other tools skip it", () => {
@@ -258,5 +285,89 @@ describe("uninstall", () => {
     assert.ok(fs.existsSync(project));
     assert.equal(box.run(["uninstall", "copilot", "--project"]).status, 0);
     assert.equal(fs.existsSync(project), false);
+  });
+});
+
+describe("update", () => {
+  /** All tools installed, and an old copy in the OpenCode cache. */
+  function installedSandbox() {
+    fullSandbox();
+    assert.equal(box.run(["install", "all"]).status, 0);
+    writeVersion(path.join(opencodeCache(), "1", "node_modules", PKG), "0.0.1");
+    return box;
+  }
+
+  test("updates the global package and the copy of each tool; a second run changes nothing", () => {
+    installedSandbox();
+    const r = box.run(["update", "all"]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.results.npm.message, new RegExp(`^installed ${VERSION}\\. This CLI runs from `));
+    assert.equal(r.results.claude.message, `updated 0.0.1 -> ${VERSION}. Restart Claude Code`);
+    for (const tool of ["copilot", "agy"]) assert.equal(r.results[tool].message, `the hooks use ${ROOT} (${VERSION})`);
+    assert.equal(r.results.opencode.message, `updated 0.0.1 -> ${VERSION}. Restart OpenCode`);
+    assert.equal(r.results.pi.message, `updated 0.0.1 -> ${VERSION}. Restart pi`);
+    const calls = box.calls().filter((c) => !/ list|^npm root/.test(c));
+    assert.deepEqual(calls.slice(-5), [
+      `npm i -g ${PKG}@latest`,
+      "claude plugin marketplace update agent-plugins",
+      "claude plugin update agent-guards@agent-plugins --scope user",
+      `opencode plugin update ${PKG}`,
+      `pi update --extension npm:${PKG}`,
+    ]);
+    assert.doesNotMatch(box.run(["doctor"]).stdout, /older than/);
+
+    const again = box.run(["update", "all"]);
+    assert.equal(again.status, 0, again.stdout);
+    assert.ok(again.results.npm.message.startsWith(`already ${VERSION}. This CLI runs from `), again.stdout);
+    for (const tool of ["claude", "opencode", "pi"]) assert.equal(again.results[tool].message, `already ${VERSION}`);
+    assert.equal(box.calls().filter((c) => c.startsWith("opencode plugin update")).length, 1);
+  });
+
+  test("a failed step does not stop the others, and the exit code is 1", () => {
+    for (const [fail, tool, status, message] of [
+      ["npm i -g", "npm", "failed", /^npm i -g @sonht1109\/agent-guards@latest failed: stub failure/],
+      ["claude plugin marketplace update", "claude", "failed", /^marketplace update failed: stub failure/],
+      ["claude plugin update", "claude", "failed", /^plugin update failed: stub failure/],
+      ["pi update", "pi", "failed", /^pi update failed: stub failure/],
+      // OpenCode: when its update fails, only the cache of this package is removed.
+      ["opencode plugin update", "opencode", "ok", /^removed the cached 0\.0\.1 in .*Restart OpenCode$/],
+    ]) {
+      installedSandbox();
+      const r = box.run(["update"], { env: { STUB_FAIL: fail } });
+      assert.equal(r.status, status === "failed" ? 1 : 0, `${fail}: ${r.stdout}`);
+      assert.equal(r.results[tool].status, status, `${fail}: ${r.stdout}`);
+      assert.match(r.results[tool].message, message);
+      for (const other of ["npm", "claude", "copilot", "agy", "opencode", "pi"].filter((t) => t !== tool))
+        assert.equal(r.results[other].status, "ok", `${fail}, ${other}: ${r.stdout}`);
+      if (tool === "opencode") assert.equal(fs.existsSync(opencodeCache()), false);
+      box.cleanup();
+    }
+
+    // A pinned OpenCode version is not changed.
+    installedSandbox();
+    const file = path.join(box.home, ".config/opencode/opencode.json");
+    fs.writeFileSync(file, JSON.stringify({ plugins: [`${PKG}@0.0.1`] }));
+    const pinned = box.run(["update", "opencode", "--skip-global"]);
+    assert.equal(pinned.results.opencode.status, "skipped");
+    assert.match(pinned.results.opencode.message, /pins version 0\.0\.1/);
+    assert.ok(!box.calls().some((c) => c.startsWith("npm")));
+  });
+
+  test("when npm updates the global copy that runs, the new copy updates the tools", () => {
+    box = sandbox(["npm", "claude"]);
+    assert.equal(box.run(["install", "claude"]).status, 0);
+    const copy = copyPackage(box.npmRoot);
+    const r = spawnSync(process.execPath, [path.join(copy, "bin/agent-guards.mjs"), "update", "claude"], {
+      cwd: box.cwd,
+      env: { ...box.env, STUB_NPM_VERSION: "9.9.9" },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const lines = r.stdout.trim().split("\n");
+    assert.equal(lines.length, 2, r.stdout);
+    assert.match(lines[0], new RegExp(`^npm +ok +updated ${VERSION} -> 9\\.9\\.9$`));
+    // The new copy (9.9.9) compares the plugin with its own version.
+    assert.match(lines[1], /^claude +ok +updated 0\.0\.1 -> .*older than agent-guards 9\.9\.9/);
+    assert.equal(box.calls().filter((c) => c.startsWith("claude plugin update")).length, 1);
   });
 });
