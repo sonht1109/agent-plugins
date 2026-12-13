@@ -4,7 +4,11 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.3] - 2026-12-13
+
+### Added
+
+- `CHANGELOG.md` is in the npm package. Pi shows it after an update.
 
 ### Changed
 
@@ -47,6 +51,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - CLI: `init`, `install`, `uninstall`, `preview`, and `doctor`.
 - Git data is cached for 2 seconds and refreshed in the background when git is slow.
 
+[0.1.3]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.1.2...agent-statusline@v0.1.3
 [0.1.2]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.1.1...agent-statusline@v0.1.2
 [0.1.1]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.1.0...agent-statusline@v0.1.1
 [0.1.0]: https://github.com/sonht1109/agent-plugins/releases/tag/agent-statusline@v0.1.0
