@@ -5,7 +5,7 @@ Two guards for coding agents, in one package:
 - **agentignore** blocks agent tool calls on protected files and folders. The rules are in `.agentignore` files, with gitignore syntax.
 - **secretmask** hides secrets from the model. It puts a placeholder like `__SECRET_PASSWORD_VALUE_1a2b3c4d5e6f__` in place of each secret in tool output, and puts the real value back before a tool runs.
 
-It works with Claude Code, GitHub Copilot (CLI and VS Code), agy (the Antigravity CLI), OpenCode, and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
+It works with Claude Code, GitHub Copilot (CLI and VS Code), agy (the Antigravity CLI), OpenCode (1 and 2), and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
 
 This is a guard, not a sandbox. It does not catch obfuscated access, for example a path built at runtime or an exotic interpreter.
 
@@ -148,7 +148,8 @@ What each tool supports:
 | Copilot CLI | yes | - | yes | - |
 | VS Code Copilot | no (VS Code cannot replace a tool result) | - | yes | - |
 | agy | yes | - | yes | - |
-| OpenCode | yes (history) | yes | yes | yes |
+| OpenCode 1 | yes (history) | yes | yes | yes |
+| OpenCode 2 | yes (history) | yes | yes | no (OpenCode 2 has no hook for the reply) |
 | Pi | yes | yes | yes | no |
 
 ## Failure behavior
@@ -167,6 +168,7 @@ What each tool supports:
 - Windows is not supported. The hooks use `sh`.
 - Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, the guards run twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.
 - Pi: the output of a user `!command` (`bashExecution` messages) is not masked before it goes to the model.
+- OpenCode 2: a placeholder in a reply of the model is not restored, so you see the placeholder. The masked history also goes into compaction and title requests.
 - agy: when a tool output is too long, agy saves the full output to a file and gives the model a short preview. The preview is masked. The file is not, but when the agent reads it, the read is masked.
 - agy: in headless mode (`agy -p`), a denied tool call stops the run.
 - The shell check reads the command words. It does not expand variables, so `rm -rf $HOME/.config` is not blocked.

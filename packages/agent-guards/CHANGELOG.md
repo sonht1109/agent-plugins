@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- OpenCode 2: the plugin loads. Before, OpenCode 2 refused it ("Plugin must export a default definition with an id and an effect or setup function"), so no guard ran in OpenCode 2. The plugin now has the OpenCode 2 form (`id` and `setup`) and keeps the OpenCode 1 form (`server`). In OpenCode 2, the history is also masked in compaction and title requests. A placeholder in a reply is not restored, because OpenCode 2 has no hook for the reply.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
