@@ -1,4 +1,4 @@
-// One statusline run: Claude Code or agy JSON in, text out.
+// One statusline run: Claude Code, agy, or GitHub Copilot CLI JSON in, text out.
 import * as fs from "node:fs";
 import { gitCommandsFor, loadConfig } from "./config.mjs";
 import { EMPTY_GIT, getGitInfo, refreshInBackground } from "./git.mjs";
@@ -32,7 +32,7 @@ function hasFlex(config) {
 
 /**
  * Never throws. Returns the text to print.
- * Options: `env`, `now`, `source` (`claude` or `agy`, default `claude`), and `width`
+ * Options: `env`, `now`, `source` (`claude`, `agy`, or `copilot`, default `claude`), and `width`
  * (when not given, it is found only if a flex-separator needs it).
  */
 export async function statusline(stdinText, options = {}) {

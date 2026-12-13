@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { ansiSegments } from "../core/ansi.mjs";
 import { stripAnsi } from "../core/colors.mjs";
 import { buildAgyData } from "../core/sources/agy.mjs";
+import { buildCopilotData, effortOf } from "../core/sources/copilot.mjs";
 import { buildOpencodeData } from "../core/sources/opencode.mjs";
 import { buildPiData } from "../core/sources/pi.mjs";
 import { statusline } from "../core/statusline.mjs";
@@ -38,6 +39,70 @@ test("agy: statusline uses terminal_width for a flex-separator", async () => {
   const out = await statusline(JSON.stringify(agy), { env, now: NOW, source: "agy" });
   assert.equal(stripAnsi(out).length, 60);
   assert.match(out, /^Gemini 3 Pro \(High\) +\$0\.1250$/);
+});
+
+const copilot = fixture("copilot");
+
+test("copilot: the input maps to model, effort, context, tokens, and AI credits", () => {
+  const d = buildCopilotData(copilot, {}, NOW);
+  assert.equal(d.model, "claude-opus-5.5");
+  assert.equal(d.provider, "copilot");
+  assert.equal(d.thinkingLevel, "high");
+  assert.equal(d.sessionId, "5e551011-aaaa-4bbb-8ccc-dddddddddddd");
+  assert.equal(d.sessionName, "fix login bug");
+  assert.equal(d.cwd, "/work/demo/app");
+  assert.equal(d.contextTokens, 45200);
+  assert.equal(d.contextMaxTokens, 1000000);
+  assert.equal(d.contextPercent, 4.52);
+  assert.deepEqual(d.tokens, { input: 34488, output: 4, freshInput: 4, cacheRead: 22487, cacheWrite: 11997 });
+  assert.equal(d.costUsd, undefined);
+  assert.equal(d.aiCredits, 6.45784);
+  assert.equal(d.durationMs, 7963);
+  assert.equal(d.linesAdded, 12);
+  assert.equal(d.linesRemoved, 3);
+  assert.equal(d.version, "1.0.125");
+  assert.equal(d.rateLimits, undefined);
+});
+
+test("copilot: before the first response the context is unknown and the window comes from the limit", () => {
+  const start = {
+    ...copilot,
+    model: { id: "gpt-6", display_name: "gpt-6 (1x)" },
+    context_window: {
+      total_input_tokens: 0,
+      current_context_tokens: 0,
+      context_window_size: null,
+      displayed_context_limit: 200000,
+    },
+    ai_used: { formatted: "0" },
+  };
+  const d = buildCopilotData(start, {}, NOW);
+  assert.equal(d.contextTokens, undefined);
+  assert.equal(d.contextPercent, undefined);
+  assert.equal(d.contextMaxTokens, 200000);
+  assert.equal(d.thinkingLevel, undefined);
+  assert.equal(d.aiCredits, 0);
+});
+
+test("copilot: the effort is read from the display name", () => {
+  assert.equal(effortOf("claude-opus-5.5 · xhigh · 1M context"), "xhigh");
+  assert.equal(effortOf("gpt-6 (1x) · Medium"), "medium");
+  assert.equal(effortOf("high"), undefined);
+  assert.equal(effortOf(undefined), undefined);
+});
+
+test("copilot: statusline shows the AI credits in the cost widget", async () => {
+  const file = path.join(tempDir(), "config.json");
+  const line = [
+    { type: "model-provider", options: { raw: true } },
+    { type: "thinking-level", options: { raw: true } },
+    { type: "context", options: { raw: true } },
+    { type: "cost", options: { raw: true } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const out = await statusline(JSON.stringify(copilot), { env, now: NOW, source: "copilot" });
+  assert.equal(out, "copilot/claude-opus-5.5 high 4.5% 6.46 AIC");
 });
 
 function piContext({ reasoning = true, usage = { tokens: 50000, contextWindow: 200000 } } = {}) {

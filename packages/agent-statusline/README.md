@@ -1,6 +1,6 @@
 # agent-statusline
 
-A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline), agy (the Antigravity CLI), [pi](https://github.com/earendil-works/pi), and [OpenCode](https://opencode.ai) 2. The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
+A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline), agy (the Antigravity CLI), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli), [pi](https://github.com/earendil-works/pi), and [OpenCode](https://opencode.ai) 2. The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
 
 One config file is used by all tools.
 
@@ -71,7 +71,7 @@ Create the config from a preset with `agent-statusline init --preset <name>`, or
 ```sh
 npm i -g @sonht1109/agent-statusline
 agent-statusline init                 # default preset
-agent-statusline install claude       # or agy, pi, opencode, or all
+agent-statusline install claude       # or agy, copilot, pi, opencode, or all
 agent-statusline config               # optional: change the config in a terminal UI
 ```
 
@@ -81,6 +81,7 @@ Do not run it with `npx`. Each tool points to the installed files, and the npx c
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `claude`   | Sets `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`).                                        |
 | `agy`      | Sets `statusLine` in `~/.gemini/antigravity-cli/settings.json`. The command has the `agy` argument.                            |
+| `copilot`  | Sets `statusLine` in `~/.copilot/settings.json` (or `$COPILOT_HOME/settings.json`). The command has the `copilot` argument.    |
 | `pi`       | Runs `pi install <package folder>`. The pi extension replaces the pi footer.                                                   |
 | `opencode` | Adds the package folder to `plugins` in `~/.config/opencode/cli.json` (OpenCode 2). The TUI plugin replaces the prompt footer. |
 
@@ -94,7 +95,7 @@ agent-statusline init --preset powerline
 
 `init` does not replace an existing config. Add `--force` to replace it.
 
-If `statusLine` is already set in your Claude Code or agy settings, `install claude` or `install agy` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/<tool>-statusline.backup.json` and replaces it. `uninstall <tool>` puts the old value back.
+If `statusLine` is already set in your Claude Code, agy, or Copilot settings, `install <tool>` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/<tool>-statusline.backup.json` and replaces it. `uninstall <tool>` puts the old value back.
 
 ## Update
 
@@ -108,6 +109,7 @@ agent-statusline update               # or: agent-statusline update <tool>
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude`   | The `statusLine` command runs the script in the global package, so `npm i -g` updates it. `update` sets the command again. If it runs another package folder, `update` does not change it |
 | `agy`      | The same as `claude`                                                                                                                                                                      |
+| `copilot`  | The same as `claude`                                                                                                                                                                      |
 | `pi`       | The package folder (from `install pi`) is the global package. For an `npm:@sonht1109/agent-statusline` source, `update` runs `pi update --extension`. Restart pi                          |
 | `opencode` | The plugin is the global package folder. Restart OpenCode                                                                                                                                 |
 
@@ -120,8 +122,8 @@ A tool that is not installed is skipped. If one step fails (for example, npm has
 | Command                              | What it does                                                                                                        |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `init [--preset <name>] [--force]`   | Create the config file from a preset                                                                                |
-| `install <tool\|all> [--force]`      | Add the statusline to a tool: `claude`, `agy`, `pi`, or `opencode`. See [Install](#install)                         |
-| `uninstall <tool\|all>`              | Remove it. For Claude Code and agy, put the old `statusLine` back                                                   |
+| `install <tool\|all> [--force]`      | Add the statusline to a tool: `claude`, `agy`, `copilot`, `pi`, or `opencode`. See [Install](#install)              |
+| `uninstall <tool\|all>`              | Remove it. For Claude Code, agy, and Copilot, put the old `statusLine` back                                         |
 | `update [tool\|all] [--skip-global]` | Update the global package, then the copy of each tool. See [Update](#update)                                        |
 | `preview [--input <file.json>]`      | Show the statusline for sample data (or your own input) in the current folder                                       |
 | `config`                             | Edit the config in a terminal UI, with a live preview                                                               |
@@ -193,9 +195,9 @@ All pi-footer widget options work, for example `raw`, `icon`, `text`, `hideWhenE
 | pi and OpenCode  | `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, `cost-by-provider`, `runtime`                |
 | pi only          | `active-tools`, `text-verbosity`, `event`, `external-status`                                                                                                                                   |
 
-A widget is hidden when the tool gives no data for it. For example, rate limits are only for Claude Pro, Max, and Ultra subscribers. The rate limit widgets have a `showReset` option and the same warning and danger color options as `context`. In agy, `claude-version` shows the agy version.
+A widget is hidden when the tool gives no data for it. For example, rate limits are only for Claude Pro, Max, and Ultra subscribers. The rate limit widgets have a `showReset` option and the same warning and danger color options as `context`. In agy and Copilot, `claude-version` shows the tool's version. In Copilot, `lines-changed` also works, and `cost` shows AI credits (`AIC`).
 
-The pi and OpenCode widgets are hidden in Claude Code and agy. `doctor` lists the ones that are enabled in your config.
+The pi and OpenCode widgets are hidden in Claude Code, agy, and Copilot. `doctor` lists the ones that are enabled in your config.
 
 - `messages` shows the user, assistant, and tool result counts, for example `1u/2a/1t`. Set `labelStyle` to `long` for `1 user · 2 asst · 1 tool`.
 - `cost-by-provider` shows the session cost of each provider, for example `anthropic $1.4200 · deepseek $0.0300`. The most expensive is first. Options: `groupBy` (`provider`, `model`, or `provider-model`), `maxItems` (default 3; the rest show as `other`), and `costFormatStyle`. Use it when you change models in a session. In OpenCode, the total can be a little less than `cost`, because `cost` also counts calls that are not in the messages (for example the title).
@@ -217,17 +219,17 @@ Other pi extensions set statuses with `ctx.ui.setStatus(key, text)`. For example
 
 ## Data in each tool
 
-| Data                       | Claude Code and agy                                                   | pi                                                     | OpenCode                                                     |
-| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
-| Token widgets              | Tokens of the **current context**                                     | Session totals                                         | Session totals. Reasoning tokens count as output             |
-| Context percent            | The percent from the tool (of the auto-compact window in Claude Code) | Context tokens divided by the window                   | Tokens of the last answer divided by the model context limit |
-| `cache-hit-rate`           | Last turn                                                             | Session                                                | Session                                                      |
-| `provider`                 | `anthropic`, `bedrock`, `vertex`, or `foundry`. In agy: `antigravity` | The pi provider                                        | The OpenCode provider                                        |
-| `thinking-level`           | The effort level                                                      | The pi thinking level, for reasoning models            | The model variant                                            |
-| `session-name`             | The session name. In agy: the conversation title                      | The pi session name                                    | The session title                                            |
-| `total-time`               | The session duration                                                  | Time since the first message                           | Time since the session started                               |
-| `cost`, `cost-by-provider` | `cost` only                                                           | All assistant messages and usage entries of the branch | All assistant messages of the session                        |
-| Width for `flex-separator` | `COLUMNS`, then the terminal. agy gives the width                     | The footer width                                       | The terminal width                                           |
+| Data                       | Claude Code, agy, and Copilot                                                                    | pi                                                     | OpenCode                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------ |
+| Token widgets              | Current context in Claude Code and agy. Session totals in Copilot (`cache-*` from the last turn) | Session totals                                         | Session totals. Reasoning tokens count as output             |
+| Context percent            | Percent from the tool in Claude Code and agy. Context tokens divided by the window in Copilot    | Context tokens divided by the window                   | Tokens of the last answer divided by the model context limit |
+| `cache-hit-rate`           | Last turn                                                                                        | Session                                                | Session                                                      |
+| `provider`                 | `anthropic`, `bedrock`, `vertex`, or `foundry`. In agy: `antigravity`. In Copilot: `copilot`     | The pi provider                                        | The OpenCode provider                                        |
+| `thinking-level`           | The effort level                                                                                 | The pi thinking level, for reasoning models            | The model variant                                            |
+| `session-name`             | The session name. In agy: the conversation title                                                 | The pi session name                                    | The session title                                            |
+| `total-time`               | The session duration                                                                             | Time since the first message                           | Time since the session started                               |
+| `cost`, `cost-by-provider` | `cost` only. In Copilot: AI credits (`AIC`)                                                      | All assistant messages and usage entries of the branch | All assistant messages of the session                        |
+| Width for `flex-separator` | `COLUMNS`, then the terminal. agy gives the width                                                | The footer width                                       | The terminal width                                           |
 
 Notes:
 
@@ -238,7 +240,7 @@ Notes:
 
 ## Speed
 
-Claude Code and agy start the script again for each update. To keep it fast:
+Claude Code, agy, and Copilot start the script again for each update. To keep it fast:
 
 - Only the git commands that your enabled widgets need run, in parallel. With no git widget, no git command runs.
 - Git results stay in a cache file in `~/.cache/agent-statusline/` for 2 seconds.

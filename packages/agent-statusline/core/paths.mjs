@@ -41,6 +41,12 @@ export function agySettingsFile() {
   return path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
 }
 
+/** The GitHub Copilot CLI user settings. Copilot keeps its files in $COPILOT_HOME (default ~/.copilot). */
+export function copilotSettingsFile(env = process.env) {
+  const dir = env.COPILOT_HOME ? path.resolve(env.COPILOT_HOME) : path.join(os.homedir(), ".copilot");
+  return path.join(dir, "settings.json");
+}
+
 export function piSettingsFile(env = process.env) {
   const dir = env.PI_CODING_AGENT_DIR ? path.resolve(env.PI_CODING_AGENT_DIR) : path.join(os.homedir(), ".pi", "agent");
   return path.join(dir, "settings.json");

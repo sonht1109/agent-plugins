@@ -1,0 +1,55 @@
+{
+  "cwd": "/work/demo/app",
+  "session_id": "5e551011-aaaa-4bbb-8ccc-dddddddddddd",
+  "session_name": "fix login bug",
+  "transcript_path": "/tmp/copilot-session",
+  "model": {
+    "id": "claude-opus-5.5",
+    "display_name": "claude-opus-5.5 (15x) · high · 1M context",
+    "auto_tier": null,
+    "pending_auto_tier": null
+  },
+  "workspace": {
+    "current_dir": "/work/demo/app"
+  },
+  "username": null,
+  "remote": {
+    "connected": false
+  },
+  "version": "1.0.125",
+  "cost": {
+    "total_api_duration_ms": 2037,
+    "total_lines_added": 12,
+    "total_lines_removed": 3,
+    "total_duration_ms": 7963,
+    "total_premium_requests": 15
+  },
+  "context_window": {
+    "total_input_tokens": 34488,
+    "total_output_tokens": 4,
+    "total_cache_read_tokens": 22487,
+    "total_cache_write_tokens": 11997,
+    "total_tokens": 34492,
+    "context_window_size": 1000000,
+    "used_percentage": 3,
+    "remaining_percentage": 97,
+    "remaining_tokens": 965508,
+    "last_call_input_tokens": 34488,
+    "last_call_output_tokens": 4,
+    "total_reasoning_tokens": 0,
+    "current_context_tokens": 45200,
+    "displayed_context_limit": 1000000,
+    "current_context_used_percentage": 3,
+    "current_usage": {
+      "input_tokens": 34488,
+      "output_tokens": 4,
+      "cache_creation_input_tokens": 11997,
+      "cache_read_input_tokens": 22487
+    }
+  },
+  "ai_used": {
+    "total_nano_aiu": 6457840000,
+    "formatted": "6.46"
+  },
+  "allow_all_enabled": true
+}

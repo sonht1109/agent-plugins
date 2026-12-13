@@ -9,6 +9,7 @@ import {
   backupFile,
   claudeSettingsFile,
   configFile,
+  copilotSettingsFile,
   opencodeCliFile,
   PACKAGE_NAME,
   packageRoot,
@@ -18,7 +19,7 @@ import {
 import { errorText, isRecord, readJson, writeJson } from "./files.mjs";
 import { init } from "./init.mjs";
 
-export const TOOLS = ["claude", "agy", "pi", "opencode"];
+export const TOOLS = ["claude", "agy", "copilot", "pi", "opencode"];
 
 const PI_NPM_SOURCE = `npm:${PACKAGE_NAME}`;
 const PI_FOOTER_SOURCE = "npm:pi-footer";
@@ -95,19 +96,21 @@ function configNote(env) {
 }
 
 // ---------------------------------------------------------------------------
-// Claude Code and agy: a statusLine command in a settings file
+// Claude Code, agy, and GitHub Copilot CLI: a statusLine command in a settings file
 // ---------------------------------------------------------------------------
 
-const SETTINGS_TOOLS = {
+// `cli` is the command that must be on PATH (or the settings file must exist). Claude Code can run
+// without the claude CLI on PATH, for example in an IDE, so it has none.
+export const SETTINGS_TOOLS = {
   claude: { file: (env) => claudeSettingsFile(env) },
-  agy: { file: () => agySettingsFile() },
+  agy: { file: () => agySettingsFile(), cli: "agy" },
+  copilot: { file: (env) => copilotSettingsFile(env), cli: "copilot" },
 };
 
 function installSettings(tool, { force, env }) {
-  const file = SETTINGS_TOOLS[tool].file(env);
-  // Claude Code can run without the claude CLI on PATH, for example in an IDE. agy cannot.
-  if (tool === "agy" && !onPath("agy", env) && !fs.existsSync(file))
-    return result(tool, "skipped", "agy CLI not found");
+  const { file: fileOf, cli } = SETTINGS_TOOLS[tool];
+  const file = fileOf(env);
+  if (cli && !onPath(cli, env) && !fs.existsSync(file)) return result(tool, "skipped", `${cli} CLI not found`);
   const npx = npxError(tool);
   if (npx) return npx;
 
@@ -318,6 +321,7 @@ function uninstallOpencode({ env }) {
 const ACTIONS = {
   claude: { install: (o) => installSettings("claude", o), uninstall: (o) => uninstallSettings("claude", o) },
   agy: { install: (o) => installSettings("agy", o), uninstall: (o) => uninstallSettings("agy", o) },
+  copilot: { install: (o) => installSettings("copilot", o), uninstall: (o) => uninstallSettings("copilot", o) },
   pi: { install: installPi, uninstall: uninstallPi },
   opencode: { install: installOpencode, uninstall: uninstallOpencode },
 };

@@ -3,14 +3,7 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
-import {
-  agySettingsFile,
-  claudeSettingsFile,
-  opencodeCliFile,
-  PACKAGE_NAME,
-  packageRoot,
-  piSettingsFile,
-} from "../core/paths.mjs";
+import { opencodeCliFile, PACKAGE_NAME, packageRoot, piSettingsFile } from "../core/paths.mjs";
 import { isRecord, readJson } from "./files.mjs";
 import {
   isNpxPath,
@@ -23,6 +16,7 @@ import {
   runAction,
   runPi,
   scriptPath,
+  SETTINGS_TOOLS,
   TOOLS,
 } from "./install.mjs";
 
@@ -66,9 +60,9 @@ export const isOlder = (version, than) => Boolean(version && than && compareVers
 // The copy of each tool
 // ---------------------------------------------------------------------------
 
-/** The package folder that the claude or agy statusLine runs, or "" when it is not ours. */
+/** The package folder that the claude, agy, or copilot statusLine runs, or "" when it is not ours. */
 export function settingsRoot(tool, env = process.env) {
-  const { value } = readJson(tool === "claude" ? claudeSettingsFile(env) : agySettingsFile());
+  const { value } = readJson(SETTINGS_TOOLS[tool].file(env));
   const script = scriptPath(isRecord(value) ? value.statusLine?.command : undefined);
   // The script is <root>/bin/render.mjs.
   return script ? path.dirname(path.dirname(script)) : "";
@@ -97,7 +91,7 @@ export function opencodeSpec(env = process.env) {
 // Update steps
 // ---------------------------------------------------------------------------
 
-// Claude Code and agy run the script from its folder for each update. Install again to refresh the
+// Claude Code, agy, and Copilot run the script from its folder for each update. Install again to refresh the
 // command. Do this only when it runs this package, or a package that is gone.
 function updateSettings(tool, { env }) {
   const current = settingsRoot(tool, env);
@@ -158,6 +152,7 @@ function updateOpencode({ env, changed }) {
 const STEPS = {
   claude: (o) => updateSettings("claude", o),
   agy: (o) => updateSettings("agy", o),
+  copilot: (o) => updateSettings("copilot", o),
   pi: updatePi,
   opencode: updateOpencode,
 };

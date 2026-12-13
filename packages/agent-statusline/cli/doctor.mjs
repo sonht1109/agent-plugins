@@ -9,6 +9,7 @@ import {
   agySettingsFile,
   claudeSettingsFile,
   configFile,
+  copilotSettingsFile,
   opencodeCliFile,
   piSettingsFile,
   renderScript,
@@ -72,29 +73,35 @@ function timeRenders(script, env, runs) {
   return { min: Math.min(...times), max: Math.max(...times), failure };
 }
 
-// The agy, pi, and OpenCode setup. A tool that is not on PATH and has no config is not shown.
-function otherToolLines(env, lines, warnings) {
-  const agyFile = agySettingsFile();
-  if (onPath("agy", env) || fs.existsSync(agyFile)) {
-    const settings = readJson(agyFile);
-    const entry = isRecord(settings.value) ? settings.value.statusLine : undefined;
-    if (settings.error) {
-      lines.push(`agy       ${agyFile}: error`);
-      warnings.push(settings.error);
-    } else if (entry === undefined) {
-      lines.push(`agy       ${agyFile}: no statusLine. Run "agent-statusline install agy"`);
-    } else if (!isOurCommand(entry?.command)) {
-      lines.push(`agy       ${agyFile}: statusLine is not from agent-statusline`);
-    } else {
-      const installed = scriptPath(entry.command);
-      const version = copyVersion("agy", scriptVersion(installed), "agent-statusline update agy", warnings);
-      lines.push(`agy       ${agyFile}: ok${version}`);
-      if (installed && !fs.existsSync(installed))
-        warnings.push(
-          `the agy statusLine script does not exist: ${installed}. Run "agent-statusline install agy" again`,
-        );
-    }
+// The agy or Copilot setup: a statusLine in a settings file. Not shown when the CLI is not on PATH
+// and there is no settings file.
+function settingsToolLine(tool, file, env, lines, warnings) {
+  if (!onPath(tool, env) && !fs.existsSync(file)) return;
+  const label = tool.padEnd(9);
+  const settings = readJson(file);
+  const entry = isRecord(settings.value) ? settings.value.statusLine : undefined;
+  if (settings.error) {
+    lines.push(`${label} ${file}: error`);
+    warnings.push(settings.error);
+  } else if (entry === undefined) {
+    lines.push(`${label} ${file}: no statusLine. Run "agent-statusline install ${tool}"`);
+  } else if (!isOurCommand(entry?.command)) {
+    lines.push(`${label} ${file}: statusLine is not from agent-statusline`);
+  } else {
+    const installed = scriptPath(entry.command);
+    const version = copyVersion(tool, scriptVersion(installed), `agent-statusline update ${tool}`, warnings);
+    lines.push(`${label} ${file}: ok${version}`);
+    if (installed && !fs.existsSync(installed))
+      warnings.push(
+        `the ${tool} statusLine script does not exist: ${installed}. Run "agent-statusline install ${tool}" again`,
+      );
   }
+}
+
+// The agy, Copilot, pi, and OpenCode setup. A tool that is not on PATH and has no config is not shown.
+function otherToolLines(env, lines, warnings) {
+  settingsToolLine("agy", agySettingsFile(), env, lines, warnings);
+  settingsToolLine("copilot", copilotSettingsFile(env), env, lines, warnings);
 
   const piFile = piSettingsFile(env);
   if (onPath("pi", env) || fs.existsSync(piFile)) {

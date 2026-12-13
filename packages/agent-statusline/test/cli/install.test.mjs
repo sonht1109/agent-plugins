@@ -224,6 +224,33 @@ test("install agy: the agy command goes in the agy settings, with its mode; unin
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { model: "x" });
 });
 
+test(
+  "install copilot: the copilot command goes in $COPILOT_HOME/settings.json; uninstall puts the old one back",
+  posixOnly,
+  () => {
+    const s = sandbox();
+    const home = path.join(s.base, "copilot-home");
+    const env = { ...s.env, COPILOT_HOME: home };
+    const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { env, cwd: s.base, encoding: "utf8" });
+    const file = path.join(home, "settings.json");
+    writeJsonFile(file, { model: "claude-opus-5.5", statusLine: OTHER });
+
+    const refused = cli("install", "copilot");
+    assert.equal(refused.status, 1, refused.stdout);
+    assert.match(refused.stdout, /already set/);
+
+    const r = cli("install", "copilot", "--force");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const settings = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(settings.model, "claude-opus-5.5");
+    assert.equal(settings.statusLine.command, `node "${path.join(ROOT, "bin", "render.mjs")}" copilot`);
+    assert.match(cli("doctor").stdout, /copilot +\S+settings\.json: ok, version /);
+
+    assert.equal(cli("uninstall", "copilot").status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { model: "claude-opus-5.5", statusLine: OTHER });
+  },
+);
+
 test("install pi: pi install gets the package folder, and pi-footer gives a warning", posixOnly, () => {
   const s = sandbox();
   const file = path.join(s.env.PI_CODING_AGENT_DIR, "settings.json");
@@ -265,6 +292,7 @@ test("update: npm first, then each installed tool; a failed step does not stop t
   assert.match(out.npm.message, new RegExp(`^installed ${VERSION}\\. This CLI runs from `));
   assert.deepEqual(out.claude, { status: "ok", message: `the statusLine runs ${ROOT} (${VERSION})` });
   assert.deepEqual(out.agy, { status: "skipped", message: "not installed" });
+  assert.deepEqual(out.copilot, { status: "skipped", message: "not installed" });
   assert.deepEqual(out.pi, { status: "ok", message: "updated 0.0.1 -> 9.9.9. Restart pi" });
   assert.deepEqual(out.opencode, { status: "ok", message: `OpenCode loads ${ROOT} (${VERSION})` });
   assert.equal(fs.readFileSync(path.join(s.base, "npm.log"), "utf8"), `root -g\ni -g ${PKG}@latest\nroot -g\n`);

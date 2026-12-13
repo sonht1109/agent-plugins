@@ -21,9 +21,10 @@ init      Create the config file from a preset (default: default).
 install   Add the statusline to a tool:
             claude    statusLine in ~/.claude/settings.json
             agy       statusLine in ~/.gemini/antigravity-cli/settings.json
+            copilot   statusLine in ~/.copilot/settings.json (GitHub Copilot CLI)
             pi        a pi package (it replaces the pi footer)
             opencode  a TUI plugin in ~/.config/opencode/cli.json
-          For claude and agy, --force replaces another statusLine and saves it,
+          For claude, agy, and copilot, --force replaces another statusLine and saves it,
           so uninstall can put it back.
 update    Run "npm i -g @sonht1109/agent-statusline@latest", then update the
           copy of each tool (default: all). --skip-global does not run npm.

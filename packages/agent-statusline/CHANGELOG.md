@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Support for GitHub Copilot CLI: `install copilot` sets `statusLine` in `~/.copilot/settings.json` (or `$COPILOT_HOME/settings.json`), `uninstall copilot` removes it and restores any previous value, and `update` and `doctor` include `copilot`. The render script reads the Copilot CLI input when its first argument is `copilot`, showing effort from `model.display_name` and AI credits (`AIC`) in the `cost` widget.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
