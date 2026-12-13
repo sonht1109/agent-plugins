@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to `@sonht1109/agent-guards` are in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.2] - 2026-12-13
+
+### Fixed
+
+- secretmask: text after an existing placeholder is no longer masked as a new secret. Before, a `password=` match that ran across a placeholder masked the text after it, for example `;host=db` or an escaped `\n` in a REPL result. Now a match stops at the placeholder. Each copy of a value still gets a different placeholder.
+
+## [0.1.1] - 2026-12-09
+
+### Changed
+
+- The package is published with npm trusted publishing (OIDC). No npm token is used.
+- `npm version` also sets the version in `.claude-plugin/plugin.json`.
+
+### Removed
+
+- secretmask: the opt-in email and UUID rules, and the `patterns.builtin` config key. The built-in credential rules stay on.
+
+## [0.1.0] - 2026-12-09
+
+### Added
+
+- First release.
+- agentignore: blocks agent tool calls on files and folders in `.agentignore` files (gitignore syntax).
+- secretmask: puts placeholders in place of secrets in tool output, and puts the real values back before a tool runs.
+- Adapters for Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi.
+- CLI: `init`, `install`, `uninstall`, and `doctor`.
+
+[0.1.2]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.1.1...agent-guards@v0.1.2
+[0.1.1]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.1.0...agent-guards@v0.1.1
+[0.1.0]: https://github.com/sonht1109/agent-plugins/releases/tag/agent-guards@v0.1.0

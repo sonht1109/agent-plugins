@@ -28,7 +28,8 @@
     "cli",
     "core",
     "examples",
-    "NOTICE"
+    "NOTICE",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"
