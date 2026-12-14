@@ -4,6 +4,7 @@ import { gitCommandsFor, loadConfig, needsCopilotQuota } from "./config.mjs";
 import { getCopilotQuota } from "./copilot-quota.mjs";
 import { EMPTY_GIT, getGitInfo, refreshInBackground } from "./git.mjs";
 import { cacheDir, configFile } from "./paths.mjs";
+import { copilotRateLimits } from "./rate-limits.mjs";
 import { renderLines } from "./render.mjs";
 import { STDIN_SOURCES } from "./sources/index.mjs";
 
@@ -63,7 +64,9 @@ export async function statusline(stdinText, options = {}) {
     }
     if (source === "copilot" && needsCopilotQuota(config)) {
       const fetchQuota = options.getCopilotQuota ?? getCopilotQuota;
-      data.copilotQuota = await fetchQuota({ cacheDir: dir, now, env });
+      const quota = await fetchQuota({ cacheDir: dir, now, env });
+      data.copilotQuota = quota;
+      data.rateLimits = copilotRateLimits(quota);
     }
     const colorLevel = env.NO_COLOR ? "none" : config.terminal.colorLevel;
     let width = options.width;

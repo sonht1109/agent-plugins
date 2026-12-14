@@ -32,6 +32,7 @@ const WIDGETS = {
     "context-length": ["Context length", "Tokens in the context"],
     "context-bar": ["Context bar", "Bar of the context use"],
     cost: ["Cost", "Session cost in USD"],
+    "rate-limit": ["Rate limit", "Rate limit or quota use and reset time (Claude Code, agy, Copilot CLI)"],
     "cache-hit-rate": ["Cache hit rate", "Percent of input read from the cache"],
     "cache-read": ["Cache read", "Tokens read from the cache"],
     "cache-write": ["Cache write", "Tokens written to the cache"],
@@ -56,8 +57,6 @@ const WIDGETS = {
     "git-remote": ["Git remote", "URL of the origin remote"],
   },
   Claude: {
-    "rate-limit-5h": ["Rate limit 5h", "5-hour rate limit use and reset time"],
-    "rate-limit-7d": ["Rate limit 7d", "7-day rate limit use and reset time"],
     pr: ["Pull request", "PR number and review state"],
     worktree: ["Worktree", "Worktree name"],
     "vim-mode": ["Vim mode", "NORMAL or INSERT"],
@@ -65,9 +64,6 @@ const WIDGETS = {
     "agent-name": ["Agent name", "Name of the agent"],
     "claude-version": ["Claude version", "Claude Code version"],
     "lines-changed": ["Lines changed", "Lines added and removed in the session"],
-  },
-  Copilot: {
-    "copilot-quota": ["Copilot quota", "Monthly Copilot AI credit quota and reset time (Copilot CLI only)"],
   },
   "pi and OpenCode": {
     messages: ["Message counts", "User, assistant, and tool counts"],
@@ -88,6 +84,13 @@ const WIDGETS = {
   },
 };
 
+// Labels for legacy widgets kept for existing configs, hidden from the add list.
+const LEGACY_LABELS = {
+  "rate-limit-5h": "Rate limit 5h",
+  "rate-limit-7d": "Rate limit 7d",
+  "copilot-quota": "Copilot quota",
+};
+
 /** The widgets that the add list shows: `{ type, group, label, help }`. */
 export const WIDGET_LIST = Object.entries(WIDGETS).flatMap(([group, items]) =>
   Object.entries(items).map(([type, [label, help]]) => ({ type, group, label, help })),
@@ -96,7 +99,7 @@ export const WIDGET_LIST = Object.entries(WIDGETS).flatMap(([group, items]) =>
 const BY_TYPE = new Map(WIDGET_LIST.map((item) => [item.type, item]));
 
 export function widgetLabel(type) {
-  return BY_TYPE.get(type)?.label ?? type;
+  return BY_TYPE.get(type)?.label ?? LEGACY_LABELS[type] ?? type;
 }
 
 const OPTION_LABELS = {

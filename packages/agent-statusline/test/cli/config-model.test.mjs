@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { presetConfig } from "../../core/config.mjs";
-import { widgetTypes } from "../../core/widgets/registry.mjs";
-import { WIDGET_LIST } from "../../cli/ui/labels.mjs";
+import { widgetSpec, widgetTypes } from "../../core/widgets/registry.mjs";
+import { WIDGET_LIST, widgetLabel } from "../../cli/ui/labels.mjs";
 import {
   addLine,
   addWidget,
@@ -209,6 +209,12 @@ test("config model: global and terminal fields", () => {
   );
 });
 
-test("config labels: the add list has each widget type", () => {
-  assert.deepEqual(WIDGET_LIST.map((x) => x.type).sort(), widgetTypes().sort());
+test("config labels: the add list has each non-legacy widget type, and legacy widgets keep labels", () => {
+  const nonLegacy = widgetTypes().filter((t) => !widgetSpec(t)?.legacy);
+  const legacy = widgetTypes().filter((t) => widgetSpec(t)?.legacy);
+  assert.deepEqual(WIDGET_LIST.map((x) => x.type).sort(), nonLegacy.sort());
+  assert.deepEqual(legacy.sort(), ["copilot-quota", "rate-limit-5h", "rate-limit-7d"]);
+  for (const type of legacy) {
+    assert.notEqual(widgetLabel(type), type, `${type} keeps a human label`);
+  }
 });

@@ -1,4 +1,5 @@
 // Change the Claude Code statusline input into the data that widgets read.
+import { claudeRateLimits } from "./rate-limits.mjs";
 
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const str = (value) => (typeof value === "string" && value ? value : undefined);
@@ -48,7 +49,7 @@ export function buildData(input, env = process.env, now = Date.now()) {
     linesRemoved: num(cost.total_lines_removed) ?? 0,
     // Only subscribers get rate limits.
     usingSubscription: Boolean(input.rate_limits),
-    rateLimits: input.rate_limits,
+    rateLimits: claudeRateLimits(input.rate_limits),
     pr: input.pr,
     worktree: input.worktree,
     vimMode: str(input.vim?.mode),

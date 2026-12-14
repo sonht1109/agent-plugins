@@ -144,10 +144,51 @@ const CASES = [
   ["git-root", "git-root", RAW, full, "app", { git: GIT }],
   ["git-remote", "git-remote", RAW, full, "https://example.com/demo/app.git", { git: GIT }],
   ["git widget hidden after a git timeout", "git-branch", RAW, full, "", { git: { ...GIT, hidden: true } }],
+  ["rate-limit default (claude)", "rate-limit", RAW, extras, "5h 42% (2h) · 7d 91% (3d)"],
+  [
+    "rate-limit remaining (claude)",
+    "rate-limit",
+    { ...RAW, style: "remaining" },
+    extras,
+    "5h 58% left (2h) · 7d 9% left (3d)",
+  ],
+  ["rate-limit without reset (claude)", "rate-limit", { ...RAW, showReset: false }, extras, "5h 42% · 7d 91%"],
+  ["rate-limit missing is hidden", "rate-limit", RAW, full, ""],
+  ["rate-limit default (copilot)", "rate-limit", RAW, full, "999/13k 7.1% (17d)", COPILOT_QUOTA],
+  ["rate-limit compact (copilot)", "rate-limit", { ...RAW, style: "compact" }, full, "quota 7.1% (17d)", COPILOT_QUOTA],
+  [
+    "rate-limit remaining (copilot)",
+    "rate-limit",
+    { ...RAW, style: "remaining" },
+    full,
+    "12.1k/13k left (17d)",
+    COPILOT_QUOTA,
+  ],
+  [
+    "rate-limit overage (copilot)",
+    "rate-limit",
+    RAW,
+    full,
+    "13.2k/13k +200 (17d)",
+    {
+      data: {
+        copilotQuota: { ...COPILOT_QUOTA.data.copilotQuota, usedPercent: 100, used: 13200, remaining: 0, overage: 200 },
+      },
+    },
+  ],
+  ["rate-limit unlimited", "rate-limit", RAW, full, "unlimited", { data: { copilotQuota: { unlimited: true } } }],
+  [
+    "rate-limit remaining amount",
+    "rate-limit",
+    RAW,
+    full,
+    "credits 120 left (2h)",
+    { data: { rateLimits: [{ id: "credits", label: "credits", remainingAmount: 120, resetsAt: NOW + 7200_000 }] } },
+  ],
   ["rate-limit-5h", "rate-limit-5h", RAW, extras, "5h 42% (2h)"],
   ["rate-limit-7d", "rate-limit-7d", RAW, extras, "7d 91% (3d)"],
-  ["rate-limit without reset", "rate-limit-5h", { ...RAW, showReset: false }, extras, "5h 42%"],
-  ["rate-limit missing is hidden", "rate-limit-5h", RAW, full, ""],
+  ["rate-limit-5h without reset", "rate-limit-5h", { ...RAW, showReset: false }, extras, "5h 42%"],
+  ["rate-limit-5h missing is hidden", "rate-limit-5h", RAW, full, ""],
   ["pr", "pr", RAW, extras, "#1234 pending"],
   ["pr without state", "pr", { ...RAW, showState: false }, extras, "#1234"],
   ["pr missing is hidden", "pr", RAW, full, ""],
@@ -246,7 +287,7 @@ for (const [name, type, options, input, expected, extra] of CASES) {
 
 test("widget: conditional colors use the danger color", () => {
   const options = { raw: true, contextConditionalColors: true };
-  for (const type of ["context", "rate-limit-7d"]) {
+  for (const type of ["context", "rate-limit", "rate-limit-7d"]) {
     const out = renderWidget(type, options, extras, { colorLevel: "ansi16" });
     assert.ok(out.startsWith("\x1b[31m"), `${type}: ${JSON.stringify(out)}`);
   }

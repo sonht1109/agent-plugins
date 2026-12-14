@@ -41,6 +41,69 @@ test("agy: statusline uses terminal_width for a flex-separator", async () => {
   assert.match(out, /^Gemini 3 Pro \(High\) +\$0\.1250$/);
 });
 
+test("agy: quota buckets normalize by active model group and render in rate-limit and legacy widgets", async () => {
+  const withQuota = {
+    ...agy,
+    quota: {
+      "gemini-weekly": { remaining_fraction: 0.93, reset_time: new Date(NOW + 6 * 86_400_000).toISOString() },
+      "gemini-5h": { remaining_fraction: 0.8, reset_in_seconds: 1260 },
+      "3p-weekly": { remaining_fraction: 0.44, reset_in_seconds: 5 * 86_400 },
+      "3p-5h": { remaining_fraction: 1, reset_in_seconds: 0 },
+      "gemini-disabled": { remaining_fraction: 0.1, disabled: true },
+    },
+  };
+  const geminiData = buildAgyData(withQuota, {}, NOW);
+  assert.deepEqual(
+    geminiData.rateLimits.map((w) => [w.id, w.label, Math.round(w.usedPercent), Math.round(w.remainingPercent)]),
+    [
+      ["5h", "5h", 20, 80],
+      ["7d", "7d", 7, 93],
+    ],
+  );
+  assert.equal(geminiData.rateLimits[0].resetsAt, NOW + 1260_000);
+  assert.equal(geminiData.rateLimits[1].resetsAt, NOW + 6 * 86_400_000);
+
+  const claudeModelData = buildAgyData(
+    { ...withQuota, model: { id: "Claude Opus 5.5", display_name: "Claude Opus 5.5" } },
+    {},
+    NOW,
+  );
+  assert.deepEqual(
+    claudeModelData.rateLimits.map((w) => [w.id, Math.round(w.usedPercent), w.resetsAt !== undefined]),
+    [
+      ["5h", 0, false],
+      ["7d", 56, true],
+    ],
+  );
+
+  // Unknown model keeps all enabled buckets with full bucket IDs when short labels collide.
+  const unknownModelData = buildAgyData({ ...withQuota, model: { id: "custom-model" } }, {}, NOW);
+  assert.deepEqual(
+    unknownModelData.rateLimits.map((w) => w.label),
+    ["gemini-5h", "3p-5h", "gemini-weekly", "3p-weekly"],
+  );
+
+  // End-to-end render with unified rate-limit and legacy rate-limit-5h.
+  const file = path.join(tempDir(), "config.json");
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const writeLine = (widget) => fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [[widget]] }));
+
+  writeLine({ type: "rate-limit", options: { raw: true } });
+  assert.equal(
+    await statusline(JSON.stringify(withQuota), { env, now: NOW, source: "agy" }),
+    "5h 20% (21m) · 7d 7% (6d)",
+  );
+
+  writeLine({ type: "rate-limit", options: { raw: true, style: "remaining" } });
+  assert.equal(
+    await statusline(JSON.stringify(withQuota), { env, now: NOW, source: "agy" }),
+    "5h 80% left (21m) · 7d 93% left (6d)",
+  );
+
+  writeLine({ type: "rate-limit-5h", options: { raw: true } });
+  assert.equal(await statusline(JSON.stringify(withQuota), { env, now: NOW, source: "agy" }), "5h 20% (21m)");
+});
+
 const copilot = fixture("copilot");
 
 test("copilot: the input maps to model, effort, context, tokens, and AI credits", () => {
@@ -140,6 +203,49 @@ test("copilot: statusline shows copilot-quota only in copilot source", async () 
   });
   assert.equal(claudeOut, "$0.4321");
   assert.equal(calls, 1);
+});
+
+test("rate-limit: one widget adapts across claude, agy, and copilot without extra fetches", async () => {
+  const file = path.join(tempDir(), "config.json");
+  const cfg = { separator: "space", lines: [[{ type: "rate-limit", options: { raw: true } }]] };
+  fs.writeFileSync(file, JSON.stringify(cfg));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  let copilotCalls = 0;
+  const getCopilotQuota = () => {
+    copilotCalls += 1;
+    return {
+      unlimited: false,
+      usedPercent: 7.1,
+      percentRemaining: 92.9,
+      used: 999,
+      remaining: 12085,
+      entitlement: 13000,
+      overage: 0,
+      tokenBased: true,
+      resetsAt: NOW + 17 * 86_400_000,
+    };
+  };
+
+  const claudeOut = await statusline(JSON.stringify(fixture("extras")), {
+    env,
+    now: NOW,
+    source: "claude",
+    getCopilotQuota,
+  });
+  assert.equal(claudeOut, "5h 42% (2h) · 7d 91% (3d)");
+  assert.equal(copilotCalls, 0);
+
+  const agyWithQuota = {
+    ...agy,
+    quota: { "gemini-5h": { remaining_fraction: 0.75, reset_in_seconds: 3600 } },
+  };
+  const agyOut = await statusline(JSON.stringify(agyWithQuota), { env, now: NOW, source: "agy", getCopilotQuota });
+  assert.equal(agyOut, "5h 25% (1h)");
+  assert.equal(copilotCalls, 0);
+
+  const copilotOut = await statusline(JSON.stringify(copilot), { env, now: NOW, source: "copilot", getCopilotQuota });
+  assert.equal(copilotOut, "999/13k 7.1% (17d)");
+  assert.equal(copilotCalls, 1);
 });
 
 function piContext({ reasoning = true, usage = { tokens: 50000, contextWindow: 200000 } } = {}) {

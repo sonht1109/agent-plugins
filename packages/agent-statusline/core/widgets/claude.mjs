@@ -5,20 +5,21 @@ import { conditionalColors, contextColorProperties } from "./spec.mjs";
 const TEXT_OPTIONS = ["raw", "hideWhenEmpty", "icon", "text"];
 const HIDE_EMPTY = { hideWhenEmpty: true, text: "" };
 
-function rateLimitWidget(type, key, label) {
+function rateLimitWidget(type, id, label) {
   return {
     type,
+    legacy: true,
     baseOptions: TEXT_OPTIONS,
     baseOptionDefaults: HIDE_EMPTY,
     properties: [{ id: "showReset", kind: "boolean", default: true }, ...contextColorProperties],
     icon: "\u{f0e4}",
     defaultStyle: { fg: "yellow", bg: "default", bold: false },
     render: (d, o, put) => {
-      const limit = d.rateLimits?.[key];
-      const used = limit?.used_percentage;
+      const limit = Array.isArray(d.rateLimits) ? d.rateLimits.find((w) => w.id === id) : undefined;
+      const used = limit?.usedPercent;
       if (typeof used !== "number") return put("");
-      const resetsAt = typeof limit.resets_at === "number" ? limit.resets_at * 1000 : undefined;
-      const reset = o.showReset && resetsAt !== undefined ? ` (${formatShortSpan(resetsAt - d.now)})` : "";
+      const reset =
+        o.showReset && typeof limit.resetsAt === "number" ? ` (${formatShortSpan(limit.resetsAt - d.now)})` : "";
       return put(`${label} ${Math.round(used)}%${reset}`, conditionalColors(o, used));
     },
   };
@@ -37,8 +38,8 @@ function textWidget(type, icon, fg, value, properties = []) {
 }
 
 export const claudeWidgets = [
-  rateLimitWidget("rate-limit-5h", "five_hour", "5h"),
-  rateLimitWidget("rate-limit-7d", "seven_day", "7d"),
+  rateLimitWidget("rate-limit-5h", "5h", "5h"),
+  rateLimitWidget("rate-limit-7d", "7d", "7d"),
   textWidget(
     "pr",
     "\u{f407}",

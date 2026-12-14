@@ -1,6 +1,7 @@
 // Change the agy (Antigravity CLI) statusline input into the data that widgets read.
 // agy sends JSON in almost the same shape as Claude Code. Only the differences are here.
 import { buildData } from "../data.mjs";
+import { agyRateLimits } from "../rate-limits.mjs";
 
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const str = (value) => (typeof value === "string" && value ? value : undefined);
@@ -21,7 +22,7 @@ export function buildAgyData(input, env = process.env, now = Date.now()) {
     costUsd: costOf(input.cost),
     durationMs: num(input.cost?.total_duration_ms),
     usingSubscription: false,
-    rateLimits: undefined,
+    rateLimits: agyRateLimits(input.quota, input.model, now),
     terminalWidth: num(input.terminal_width),
   };
 }

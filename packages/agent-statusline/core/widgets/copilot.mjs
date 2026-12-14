@@ -26,6 +26,7 @@ function quotaText(q, o, now) {
 export const copilotWidgets = [
   {
     type: "copilot-quota",
+    legacy: true,
     tools: ["copilot"],
     copilotQuota: true,
     baseOptions: TEXT_OPTIONS,
