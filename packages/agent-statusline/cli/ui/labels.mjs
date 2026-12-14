@@ -66,6 +66,9 @@ const WIDGETS = {
     "claude-version": ["Claude version", "Claude Code version"],
     "lines-changed": ["Lines changed", "Lines added and removed in the session"],
   },
+  Copilot: {
+    "copilot-quota": ["Copilot quota", "Monthly Copilot AI credit quota and reset time (Copilot CLI only)"],
+  },
   "pi and OpenCode": {
     messages: ["Message counts", "User, assistant, and tool counts"],
     "user-messages": ["User messages", "User message count"],

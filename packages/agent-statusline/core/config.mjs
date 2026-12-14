@@ -158,3 +158,8 @@ export function gitCommandsFor(config) {
   }
   return [...needed];
 }
+
+/** True when any enabled widget needs the GitHub Copilot account quota. */
+export function needsCopilotQuota(config) {
+  return config.lines.some((line) => line.some((w) => w.enabled && widgetSpec(w.type)?.copilotQuota));
+}

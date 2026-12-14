@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `copilot-quota` widget (GitHub Copilot CLI only): shows monthly Copilot AI credit quota and reset time (`style`: `default`, `compact`, or `remaining`; `showReset`; warning and danger colors). Fetches from GitHub's `/copilot_internal/user` endpoint via `gh` (or `GH_TOKEN`/`GITHUB_TOKEN` when `gh` is not installed), cached in `~/.cache/agent-statusline/` and refreshed in the background every 2 minutes so renders never wait on the network.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

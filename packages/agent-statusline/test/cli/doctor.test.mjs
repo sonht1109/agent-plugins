@@ -34,6 +34,7 @@ test("doctor: warns about icon mode, unknown types, and pi colors, and lists the
         [
           { type: "text-verbosity", enabled: true },
           { type: "active-tools", enabled: false },
+          { type: "copilot-quota", enabled: true },
           { type: "weather" },
           { type: "model", options: { fg: "pi:dim" } },
         ],
@@ -44,6 +45,7 @@ test("doctor: warns about icon mode, unknown types, and pi colors, and lists the
   const text = warnings.join("\n");
   assert.match(text, /iconMode "emoji" is ignored/);
   assert.ok(lines.some((l) => l.trim() === "text-verbosity: data only in pi and OpenCode"));
+  assert.ok(lines.some((l) => l.trim() === "copilot-quota: data only in Copilot CLI"));
   assert.doesNotMatch(lines.join("\n"), /active-tools/);
   assert.match(text, /unknown widget type "weather"/);
   assert.match(text, /"pi:dim" shows as "brightBlack"/);

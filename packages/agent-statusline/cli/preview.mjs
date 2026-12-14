@@ -48,6 +48,17 @@ function sampleSessionData(now) {
     ],
     activeToolCount: 7,
     textVerbosity: "low",
+    copilotQuota: {
+      unlimited: false,
+      usedPercent: 7.1,
+      percentRemaining: 92.9,
+      used: 999,
+      remaining: 12_085,
+      entitlement: 13_000,
+      overage: 0,
+      tokenBased: true,
+      resetsAt: now + 17 * 86_400_000,
+    },
   };
 }
 

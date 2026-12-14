@@ -105,6 +105,43 @@ test("copilot: statusline shows the AI credits in the cost widget", async () => 
   assert.equal(out, "copilot/claude-opus-5.5 high 4.5% 6.46 AIC");
 });
 
+test("copilot: statusline shows copilot-quota only in copilot source", async () => {
+  const file = path.join(tempDir(), "config.json");
+  const line = [
+    { type: "cost", options: { raw: true } },
+    { type: "copilot-quota", options: { raw: true } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  let calls = 0;
+  const getCopilotQuota = () => {
+    calls += 1;
+    return {
+      unlimited: false,
+      usedPercent: 7.1,
+      percentRemaining: 92.9,
+      used: 999,
+      remaining: 12085,
+      entitlement: 13000,
+      overage: 0,
+      tokenBased: true,
+      resetsAt: NOW + 17 * 86_400_000,
+    };
+  };
+  const copilotOut = await statusline(JSON.stringify(copilot), { env, now: NOW, source: "copilot", getCopilotQuota });
+  assert.equal(copilotOut, "6.46 AIC 999/13k 7.1% (17d)");
+  assert.equal(calls, 1);
+
+  const claudeOut = await statusline(JSON.stringify(fixture("full")), {
+    env,
+    now: NOW,
+    source: "claude",
+    getCopilotQuota,
+  });
+  assert.equal(claudeOut, "$0.4321");
+  assert.equal(calls, 1);
+});
+
 function piContext({ reasoning = true, usage = { tokens: 50000, contextWindow: 200000 } } = {}) {
   const assistant = (input, output, cacheRead, cost, timestamp, provider = "deepseek") => ({
     message: {

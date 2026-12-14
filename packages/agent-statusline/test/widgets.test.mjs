@@ -37,6 +37,22 @@ const SESSION = {
   },
 };
 
+const COPILOT_QUOTA = {
+  data: {
+    copilotQuota: {
+      unlimited: false,
+      usedPercent: 7.1,
+      percentRemaining: 92.9,
+      used: 999,
+      remaining: 12085,
+      entitlement: 13000,
+      overage: 0,
+      tokenBased: true,
+      resetsAt: NOW + 17 * 86_400_000,
+    },
+  },
+};
+
 const GIT = {
   branch: "main",
   sha: "1f27839",
@@ -195,6 +211,31 @@ const CASES = [
     "anthropic/opus $0.500 · other $0.262",
     SESSION,
   ],
+  ["copilot-quota default", "copilot-quota", RAW, full, "999/13k 7.1% (17d)", COPILOT_QUOTA],
+  ["copilot-quota compact", "copilot-quota", { ...RAW, style: "compact" }, full, "quota 7.1% (17d)", COPILOT_QUOTA],
+  [
+    "copilot-quota remaining",
+    "copilot-quota",
+    { ...RAW, style: "remaining" },
+    full,
+    "12.1k/13k left (17d)",
+    COPILOT_QUOTA,
+  ],
+  ["copilot-quota without reset", "copilot-quota", { ...RAW, showReset: false }, full, "999/13k 7.1%", COPILOT_QUOTA],
+  [
+    "copilot-quota overage",
+    "copilot-quota",
+    RAW,
+    full,
+    "13.2k/13k +200 (17d)",
+    {
+      data: {
+        copilotQuota: { ...COPILOT_QUOTA.data.copilotQuota, usedPercent: 100, used: 13200, remaining: 0, overage: 200 },
+      },
+    },
+  ],
+  ["copilot-quota unlimited", "copilot-quota", RAW, full, "unlimited", { data: { copilotQuota: { unlimited: true } } }],
+  ["copilot-quota missing is hidden", "copilot-quota", RAW, full, ""],
 ];
 
 for (const [name, type, options, input, expected, extra] of CASES) {
@@ -211,4 +252,9 @@ test("widget: conditional colors use the danger color", () => {
   }
   const below = renderWidget("rate-limit-5h", options, extras, { colorLevel: "ansi16" });
   assert.ok(below.startsWith("\x1b[33m"), `default fg is yellow: ${JSON.stringify(below)}`);
+  const copilotDanger = renderWidget("copilot-quota", options, full, {
+    colorLevel: "ansi16",
+    data: { copilotQuota: { ...COPILOT_QUOTA.data.copilotQuota, usedPercent: 95 } },
+  });
+  assert.ok(copilotDanger.startsWith("\x1b[31m"), `copilot-quota danger: ${JSON.stringify(copilotDanger)}`);
 });

@@ -155,17 +155,20 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
   } else {
     lines.push(`config    ${file}: ok`);
   }
-  const enabled = config.lines.flat().filter((w) => w.enabled).length;
-  lines.push(`widgets   ${enabled} enabled on ${config.lines.length} lines`);
-  const toolOnly = [
+  const enabledWidgets = config.lines.flat().filter((w) => w.enabled);
+  lines.push(`widgets   ${enabledWidgets.length} enabled on ${config.lines.length} lines`);
+  const piOpencodeOnly = [
     ...new Set(
-      config.lines
-        .flat()
-        .filter((w) => w.enabled && widgetSpec(w.type)?.tools)
+      enabledWidgets
+        .filter((w) => widgetSpec(w.type)?.tools?.some((t) => t === "pi" || t === "opencode"))
         .map((w) => w.type),
     ),
   ];
-  if (toolOnly.length) lines.push(`          ${toolOnly.join(", ")}: data only in pi and OpenCode`);
+  if (piOpencodeOnly.length) lines.push(`          ${piOpencodeOnly.join(", ")}: data only in pi and OpenCode`);
+  const copilotOnly = [
+    ...new Set(enabledWidgets.filter((w) => widgetSpec(w.type)?.tools?.includes("copilot")).map((w) => w.type)),
+  ];
+  if (copilotOnly.length) lines.push(`          ${copilotOnly.join(", ")}: data only in Copilot CLI`);
   warnings.push(...configWarnings(config));
 
   const settingsFile = claudeSettingsFile(env);

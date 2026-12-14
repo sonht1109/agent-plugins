@@ -1,6 +1,7 @@
 // One statusline run: Claude Code, agy, or GitHub Copilot CLI JSON in, text out.
 import * as fs from "node:fs";
-import { gitCommandsFor, loadConfig } from "./config.mjs";
+import { gitCommandsFor, loadConfig, needsCopilotQuota } from "./config.mjs";
+import { getCopilotQuota } from "./copilot-quota.mjs";
 import { EMPTY_GIT, getGitInfo, refreshInBackground } from "./git.mjs";
 import { cacheDir, configFile } from "./paths.mjs";
 import { renderLines } from "./render.mjs";
@@ -38,7 +39,8 @@ function hasFlex(config) {
 export async function statusline(stdinText, options = {}) {
   const env = options.env ?? process.env;
   const now = options.now ?? Date.now();
-  const build = STDIN_SOURCES[options.source ?? "claude"] ?? STDIN_SOURCES.claude;
+  const source = options.source ?? "claude";
+  const build = STDIN_SOURCES[source] ?? STDIN_SOURCES.claude;
   let input;
   try {
     input = JSON.parse(stdinText);
@@ -52,12 +54,16 @@ export async function statusline(stdinText, options = {}) {
     if (!config.enabled) return "";
     const data = build(input, env, now);
     const needed = gitCommandsFor(config);
+    const dir = needed.length || (source === "copilot" && needsCopilotQuota(config)) ? cacheDir(env) : null;
     if (needed.length) {
-      const dir = cacheDir(env);
       const onTimeout = () => refreshInBackground(dir, data.cwd, needed, now);
       data.git = await getGitInfo(data.cwd, needed, { cacheDir: dir, now, onTimeout });
     } else {
       data.git = { ...EMPTY_GIT };
+    }
+    if (source === "copilot" && needsCopilotQuota(config)) {
+      const fetchQuota = options.getCopilotQuota ?? getCopilotQuota;
+      data.copilotQuota = await fetchQuota({ cacheDir: dir, now, env });
     }
     const colorLevel = env.NO_COLOR ? "none" : config.terminal.colorLevel;
     let width = options.width;
