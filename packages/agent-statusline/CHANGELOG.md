@@ -4,6 +4,17 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-14
+
+### Added
+
+- Unified `rate-limit` widget across tools: adapts automatically to Claude Code (`five_hour` / `seven_day`), agy (`quota` buckets for the active model group, including Gemini and Claude/GPT models), and GitHub Copilot CLI (monthly AI credit quota via cached background fetch), with `style` (`default`, `compact`, `remaining`), `showReset`, and warning/danger conditional colors. Future tool adapters only need to populate normalized `data.rateLimits`.
+- OpenCode: live status row above the statusline when the plugin replaces `prompt.footer`, showing running spinner + `esc interrupt`, shell mode, and active subagents/scripts/shells (disable with `showStatus: false`).
+
+### Changed
+
+- `rate-limit-5h`, `rate-limit-7d`, and `copilot-quota` stay supported for existing configs (and `rate-limit-5h`/`rate-limit-7d` now also work in agy), while hidden from the config UI add list in favor of `rate-limit`.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
@@ -96,6 +107,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - CLI: `init`, `install`, `uninstall`, `preview`, and `doctor`.
 - Git data is cached for 2 seconds and refreshed in the background when git is slow.
 
+[0.7.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.6.0...agent-statusline@v0.7.0
 [0.6.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.5.0...agent-statusline@v0.6.0
 [0.5.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.4.0...agent-statusline@v0.5.0
 [0.4.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.3.0...agent-statusline@v0.4.0
