@@ -79,6 +79,75 @@ export function messageMetrics(messages) {
   return { metrics: m, costBreakdown: [...costs.values()] };
 }
 
+// True when any background job belongs to `targetId` or one of its descendant sessions.
+function hasDescendantJob(jobs, targetId, parentOf) {
+  return jobs.some((job) => {
+    const seen = new Set();
+    let cur = job?.kind === "subagent" ? job.childSessionID : job?.sessionID;
+    while (cur && !seen.has(cur)) {
+      if (cur === targetId) return true;
+      seen.add(cur);
+      cur = parentOf(cur) ?? (job.kind === "subagent" && cur === job.childSessionID ? job.sessionID : undefined);
+    }
+    return false;
+  });
+}
+
+function plural(count, noun) {
+  return count > 0 ? `${count} ${noun}${count === 1 ? "" : "s"}` : undefined;
+}
+
+/**
+ * Live OpenCode footer status (loading/running, subagents, background scripts/shells, shell mode).
+ * Reads from OpenCode's reactive `ctx.data` store and slot `input`. Every read is guarded.
+ */
+export function readOpencodeStatus({ ctx, sessionID, mode }) {
+  const session = sessionID ? safe(() => ctx.data.session.get(sessionID)) : undefined;
+  const location = session?.location ?? safe(() => ctx.location) ?? safe(() => ctx.data.location.default());
+  const running = Boolean(sessionID && safe(() => ctx.data.session.status(sessionID)) === "running");
+  const shellMode = mode === "shell";
+
+  const rawJobs = sessionID ? safe(() => ctx.data.job.list(sessionID)) : undefined;
+  const jobs = Array.isArray(rawJobs) ? rawJobs : [];
+  const scripts = jobs.filter((j) => j?.kind === "codemode" && j.sessionID === sessionID).length;
+
+  const rawFamily = sessionID ? safe(() => ctx.data.session.family(sessionID)) : undefined;
+  const family = Array.isArray(rawFamily) ? rawFamily : [];
+  const parentOf = (id) => safe(() => ctx.data.session.get(id)?.parentID);
+  const subagents = family.filter(
+    (id) =>
+      id !== sessionID &&
+      (safe(() => ctx.data.session.status(id)) === "running" || hasDescendantJob(jobs, id, parentOf)),
+  ).length;
+
+  const bySession = sessionID ? safe(() => ctx.data.shell.listBySession(sessionID)) : undefined;
+  const byLocation =
+    bySession === undefined && sessionID
+      ? safe(() => ctx.data.shell.list(location))?.filter((s) => s?.metadata?.sessionID === sessionID)
+      : undefined;
+  const rawShells = bySession ?? byLocation;
+  const shells = Array.isArray(rawShells) ? rawShells.length : 0;
+
+  const backgroundParts = [plural(scripts, "script"), plural(subagents, "subagent"), plural(shells, "shell")].filter(
+    Boolean,
+  );
+  const childShortcut =
+    backgroundParts.length > 0 ? str(safe(() => ctx.keymap.shortcuts("session.child.first")?.[0])) : undefined;
+  const defaultChildTab = subagents > 0 ? "subagents" : scripts > 0 ? "scripts" : shells > 0 ? "shell" : undefined;
+
+  return {
+    running,
+    shellMode,
+    scripts,
+    subagents,
+    shells,
+    backgroundLabel: backgroundParts.join(" · "),
+    childShortcut,
+    defaultChildTab,
+    visible: running || shellMode || backgroundParts.length > 0,
+  };
+}
+
 /** The widget data for OpenCode. `sessionID` is undefined on the home screen. */
 export function buildOpencodeData({ ctx, sessionID, now = Date.now() }) {
   const session = sessionID ? safe(() => ctx.data.session.get(sessionID)) : undefined;

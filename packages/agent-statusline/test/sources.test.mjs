@@ -6,7 +6,7 @@ import { ansiSegments } from "../core/ansi.mjs";
 import { stripAnsi } from "../core/colors.mjs";
 import { buildAgyData } from "../core/sources/agy.mjs";
 import { buildCopilotData, effortOf } from "../core/sources/copilot.mjs";
-import { buildOpencodeData } from "../core/sources/opencode.mjs";
+import { buildOpencodeData, readOpencodeStatus } from "../core/sources/opencode.mjs";
 import { buildPiData } from "../core/sources/pi.mjs";
 import { statusline } from "../core/statusline.mjs";
 import { fixture, NOW, tempDir } from "./helpers.mjs";
@@ -319,6 +319,104 @@ test("opencode: the home screen has no session data", () => {
   assert.equal(d.contextTokens, undefined);
   assert.equal(d.costUsd, undefined);
   assert.equal(d.metrics, undefined);
+});
+
+test("opencode: live status reads running, subagents, scripts, shells, and shell mode", () => {
+  const base = opencodeContext();
+  const sessions = {
+    ses_1: base.data.session.get("ses_1"),
+    sub_running: { id: "sub_running", parentID: "ses_1" },
+    sub_job: { id: "sub_job", parentID: "ses_1" },
+    sub_grandchild: { id: "sub_grandchild", parentID: "sub_job" },
+    sub_idle: { id: "sub_idle", parentID: "ses_1" },
+  };
+  const statuses = { ses_1: "running", sub_running: "running", sub_job: "idle", sub_idle: "idle" };
+  const ctx = {
+    ...base,
+    keymap: { shortcuts: (id) => (id === "session.child.first" ? ["down"] : []) },
+    data: {
+      ...base.data,
+      session: {
+        ...base.data.session,
+        get: (id) => sessions[id],
+        status: (id) => statuses[id] ?? "idle",
+        family: () => ["ses_1", "sub_running", "sub_job", "sub_idle"],
+      },
+      job: {
+        list: () => [
+          { id: "j1", kind: "codemode", sessionID: "ses_1" },
+          { id: "j2", kind: "subagent", sessionID: "sub_job", childSessionID: "sub_grandchild" },
+        ],
+      },
+      shell: {
+        listBySession: (id) => (id === "ses_1" ? [{ id: "sh1" }, { id: "sh2" }] : []),
+      },
+    },
+  };
+
+  const active = readOpencodeStatus({ ctx, sessionID: "ses_1", mode: "normal" });
+  assert.deepEqual(active, {
+    running: true,
+    shellMode: false,
+    scripts: 1,
+    subagents: 2,
+    shells: 2,
+    backgroundLabel: "1 script · 2 subagents · 2 shells",
+    childShortcut: "down",
+    defaultChildTab: "subagents",
+    visible: true,
+  });
+
+  // Idle with no background work hides the row.
+  statuses.ses_1 = "idle";
+  statuses.sub_running = "idle";
+  ctx.data.job.list = () => [];
+  ctx.data.shell.listBySession = () => [];
+  const idle = readOpencodeStatus({ ctx, sessionID: "ses_1", mode: "normal" });
+  assert.equal(idle.visible, false);
+  assert.equal(idle.backgroundLabel, "");
+  assert.equal(idle.childShortcut, undefined);
+  assert.equal(idle.defaultChildTab, undefined);
+
+  // Shell mode makes the row visible even when idle.
+  const shell = readOpencodeStatus({ ctx, sessionID: "ses_1", mode: "shell" });
+  assert.equal(shell.shellMode, true);
+  assert.equal(shell.visible, true);
+
+  // Home screen has no session status.
+  assert.equal(readOpencodeStatus({ ctx, sessionID: undefined, mode: "normal" }).visible, false);
+});
+
+test("opencode: live status falls back to location shell list and guards missing APIs", () => {
+  const ctx = {
+    data: {
+      session: {
+        get: () => ({ id: "ses_1", location: { directory: "/work" } }),
+        status: () => {
+          throw new Error("gone");
+        },
+        family: () => {
+          throw new Error("gone");
+        },
+      },
+      job: {
+        list: () => {
+          throw new Error("gone");
+        },
+      },
+      shell: {
+        list: () => [{ metadata: { sessionID: "ses_1" } }, { metadata: { sessionID: "other" } }],
+      },
+    },
+  };
+  const s = readOpencodeStatus({ ctx, sessionID: "ses_1", mode: "normal" });
+  assert.equal(s.running, false);
+  assert.equal(s.subagents, 0);
+  assert.equal(s.scripts, 0);
+  assert.equal(s.shells, 1);
+  assert.equal(s.backgroundLabel, "1 shell");
+  assert.equal(s.defaultChildTab, "shell");
+  assert.equal(s.visible, true);
 });
 
 test("ansi: segments get hex colors for each color form, and bold", () => {
