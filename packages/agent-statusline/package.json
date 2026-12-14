@@ -1,6 +1,6 @@
 {
   "name": "@sonht1109/agent-statusline",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A multi-line statusline for Claude Code, agy, GitHub Copilot CLI, pi, and OpenCode, with widgets and presets based on pi-footer.",
   "type": "module",
   "license": "MIT",
