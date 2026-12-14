@@ -5,7 +5,7 @@
 const WIDGETS = {
   Model: {
     model: ["Model", "Model name"],
-    provider: ["Provider", "anthropic, bedrock, or vertex"],
+    provider: ["Provider", "Active model provider"],
     "model-provider": ["Model and provider", "Model name and provider"],
     "thinking-level": ["Thinking level", "Effort level"],
     "context-window": ["Context window", "Size of the context window"],
@@ -31,7 +31,7 @@ const WIDGETS = {
     "context-remaining": ["Context remaining", "Percent of the context window left"],
     "context-length": ["Context length", "Tokens in the context"],
     "context-bar": ["Context bar", "Bar of the context use"],
-    cost: ["Cost", "Session cost in USD"],
+    cost: ["Cost", "Session cost in USD (or AI credits in Copilot)"],
     "rate-limit": ["Rate limit", "Rate limit or quota use and reset time (Claude Code, agy, Copilot CLI)"],
     "cache-hit-rate": ["Cache hit rate", "Percent of input read from the cache"],
     "cache-read": ["Cache read", "Tokens read from the cache"],

@@ -22,11 +22,17 @@ function countWidget(type, icon, fg, count, baseOptions = ["raw", "hideWhenZero"
   };
 }
 
+/** Tokens each minute as a rounded integer, from the first to the last message. */
+function tokenSpeedValue(tokens, first, last) {
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first || !(tokens > 0)) return 0;
+  const minutes = Math.max((last - first) / 60000, 1 / 60);
+  return Math.round(tokens / minutes);
+}
+
 /** Tokens each minute, from the first to the last message. */
 export function tokenSpeed(tokens, first, last, tokenStyle) {
-  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) return "0/min";
-  const minutes = Math.max((last - first) / 60000, 1 / 60);
-  return `${formatTokenCount(Math.round(tokens / minutes), tokenStyle)}/min`;
+  const rate = tokenSpeedValue(tokens, first, last);
+  return rate === 0 ? "0/min" : `${formatTokenCount(rate, tokenStyle)}/min`;
 }
 
 function speedWidget(type, icon, fg, pick) {
@@ -40,7 +46,9 @@ function speedWidget(type, icon, fg, pick) {
     render: (d, o, put) => {
       const m = d.metrics;
       if (!m) return undefined;
-      return put(tokenSpeed(pick(m), m.firstMs, m.lastMs, o.tokenFormatStyle));
+      const rate = tokenSpeedValue(pick(m), m.firstMs, m.lastMs);
+      if (rate === 0 && o.hideWhenZero) return undefined;
+      return put(rate === 0 ? "0/min" : `${formatTokenCount(rate, o.tokenFormatStyle)}/min`);
     },
   };
 }

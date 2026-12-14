@@ -98,7 +98,7 @@ export const coreWidgets = [
     properties: [],
     icon: HOURGLASS,
     defaultStyle: { fg: "yellow", bg: "default", bold: false },
-    render: (d, o, put) => put(formatDuration(d.durationMs)),
+    render: (d, o, put) => (d.durationMs === undefined ? undefined : put(formatDuration(d.durationMs))),
   },
   {
     type: "elapsed",
@@ -106,7 +106,7 @@ export const coreWidgets = [
     properties: [],
     icon: HOURGLASS,
     defaultStyle: { fg: "yellow", bg: "default", bold: false },
-    render: (d, o, put) => put(formatDuration(d.durationMs)),
+    render: (d, o, put) => (d.durationMs === undefined ? undefined : put(formatDuration(d.durationMs))),
   },
   {
     type: "session-start",
@@ -124,6 +124,6 @@ export const coreWidgets = [
     properties: [],
     icon: "\u{f1443}",
     defaultStyle: { fg: "yellow", bg: "default", bold: false },
-    render: (d, o, put) => put(formatTime(d.now)),
+    render: (d, o, put) => put(formatTime("lastActivityMs" in d ? d.lastActivityMs : d.now)),
   },
 ];

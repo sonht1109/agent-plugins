@@ -1,6 +1,8 @@
 // Read the statusline data from an OpenCode 2 TUI plugin context.
 // Each read is guarded, so an OpenCode API change hides one widget and does not stop the footer.
 
+import { cacheHitPercent } from "../data.mjs";
+
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const str = (value) => (typeof value === "string" && value ? value : undefined);
 
@@ -50,6 +52,7 @@ export function messageMetrics(messages) {
     firstMs: undefined,
     lastMs: undefined,
   };
+  const cache = { read: 0, write: 0 };
   const costs = new Map();
   for (const msg of Array.isArray(messages) ? messages : []) {
     if (!msg || typeof msg !== "object") continue;
@@ -66,6 +69,8 @@ export function messageMetrics(messages) {
     m.inputTokens += num(t?.input) ?? 0;
     m.outputTokens += (num(t?.output) ?? 0) + (num(t?.reasoning) ?? 0);
     m.totalTokens += tokenSum(t);
+    cache.read += num(t?.cache?.read) ?? 0;
+    cache.write += num(t?.cache?.write) ?? 0;
     const cost = num(msg.cost);
     if (cost > 0) {
       const provider = str(msg.model?.providerID);
@@ -76,7 +81,7 @@ export function messageMetrics(messages) {
       costs.set(key, item);
     }
   }
-  return { metrics: m, costBreakdown: [...costs.values()] };
+  return { metrics: m, cache, costBreakdown: [...costs.values()] };
 }
 
 // True when any background job belongs to `targetId` or one of its descendant sessions.
@@ -171,9 +176,15 @@ export function buildOpencodeData({ ctx, sessionID, now = Date.now() }) {
       : undefined;
 
   const t = session?.tokens;
+  const input = num(t?.input) ?? counted?.metrics.inputTokens ?? 0;
+  const output = t ? (num(t.output) ?? 0) + (num(t.reasoning) ?? 0) : (counted?.metrics.outputTokens ?? 0);
+  const cacheRead = num(t?.cache?.read) ?? counted?.cache.read ?? 0;
+  const cacheWrite = num(t?.cache?.write) ?? counted?.cache.write ?? 0;
+  const total = t ? tokenSum(t) : (counted?.metrics.totalTokens ?? 0);
   const created = num(session?.time?.created);
   return {
     now,
+    lastActivityMs: counted?.metrics.lastMs,
     model: str(modelInfo?.name) ?? str(ref?.id),
     provider: str(ref?.providerID),
     thinkingLevel: str(ref?.variant),
@@ -183,13 +194,24 @@ export function buildOpencodeData({ ctx, sessionID, now = Date.now() }) {
     contextTokens,
     contextMaxTokens,
     contextPercent,
-    // OpenCode gives the session totals. Reasoning tokens count as output.
+    // OpenCode gives the session totals (falling back to message sums). Reasoning tokens count as output.
     tokens: {
-      input: num(t?.input) ?? 0,
-      output: (num(t?.output) ?? 0) + (num(t?.reasoning) ?? 0),
-      freshInput: num(t?.input) ?? 0,
-      cacheRead: num(t?.cache?.read) ?? 0,
-      cacheWrite: num(t?.cache?.write) ?? 0,
+      input,
+      output,
+      freshInput: input,
+      cacheRead,
+      cacheWrite,
+      total,
+    },
+    cacheHit: {
+      session: cacheHitPercent(input, cacheRead, cacheWrite),
+      turn: last
+        ? cacheHitPercent(
+            num(last.tokens?.input) ?? 0,
+            num(last.tokens?.cache?.read) ?? 0,
+            num(last.tokens?.cache?.write) ?? 0,
+          )
+        : undefined,
     },
     costUsd: session ? (num(safe(() => ctx.data.session.cost(session.id))) ?? num(session.cost)) : undefined,
     durationMs: created === undefined ? undefined : Math.max(0, now - created),

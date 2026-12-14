@@ -23,6 +23,11 @@ export function sampleInput(cwd = process.cwd(), now = Date.now()) {
         cache_read_input_tokens: 45000,
       },
     },
+    prompt_cache: {
+      warm: true,
+      caching_observed: true,
+      hit_ratio: 0.91,
+    },
     cost: {
       total_cost_usd: 0.4321,
       total_duration_ms: 3_900_000,

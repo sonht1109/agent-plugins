@@ -6,13 +6,14 @@ import { agyRateLimits } from "../rate-limits.mjs";
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const str = (value) => (typeof value === "string" && value ? value : undefined);
 
-/** The session cost. agy can send a number or a Claude Code cost object. */
+/** The session cost. agy sends `{ total_usd }`, a number, or a Claude Code cost object. */
 function costOf(cost) {
-  return num(cost) ?? num(cost?.total_cost_usd);
+  return num(cost) ?? num(cost?.total_usd) ?? num(cost?.total_cost_usd);
 }
 
 export function buildAgyData(input, env = process.env, now = Date.now()) {
   const data = buildData(input, env, now);
+  const rateLimits = agyRateLimits(input.quota, input.model, now);
   return {
     ...data,
     provider: str(input.product) ?? "antigravity",
@@ -21,8 +22,8 @@ export function buildAgyData(input, env = process.env, now = Date.now()) {
     sessionName: str(input.conversation_title) ?? data.sessionName,
     costUsd: costOf(input.cost),
     durationMs: num(input.cost?.total_duration_ms),
-    usingSubscription: false,
-    rateLimits: agyRateLimits(input.quota, input.model, now),
+    usingSubscription: Boolean(str(input.plan_tier) || rateLimits),
+    rateLimits,
     terminalWidth: num(input.terminal_width),
   };
 }

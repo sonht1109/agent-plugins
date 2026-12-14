@@ -40,6 +40,15 @@ function tokenWidget(type, icon, fg, pick) {
   };
 }
 
+function cacheHitRate(d, source) {
+  const fromSource =
+    source === "turn" ? (d.cacheHit?.turn ?? d.cacheHit?.session) : (d.cacheHit?.session ?? d.cacheHit?.turn);
+  if (typeof fromSource === "number" && Number.isFinite(fromSource)) return fromSource;
+  const { freshInput, cacheRead, cacheWrite } = d.tokens;
+  const prompt = freshInput + cacheRead + cacheWrite;
+  return prompt > 0 ? (cacheRead / prompt) * 100 : 0;
+}
+
 export const tokenWidgets = [
   {
     type: "context",
@@ -104,16 +113,13 @@ export const tokenWidgets = [
     type: "cache-hit-rate",
     baseOptions: ["raw", "hideWhenZero", "icon"],
     properties: [
-      // Claude Code gives only the last turn. Both values use it.
       { id: "cacheHitSource", kind: "choice", default: "session", choices: ["session", "turn"] },
       { id: "style", kind: "choice", default: "default", choices: ["default", "compact"] },
     ],
     icon: "\u{f04ce}",
     defaultStyle: { fg: "cyan", bg: "default", bold: false },
     render: (d, o, put) => {
-      const { freshInput, cacheRead, cacheWrite } = d.tokens;
-      const prompt = freshInput + cacheRead + cacheWrite;
-      const rate = prompt > 0 ? (cacheRead / prompt) * 100 : 0;
+      const rate = cacheHitRate(d, o.cacheHitSource);
       if (rate === 0 && o.hideWhenZero) return undefined;
       return put(`${rate.toFixed(o.style === "compact" ? 0 : 1)}%`);
     },
@@ -122,7 +128,7 @@ export const tokenWidgets = [
   tokenWidget("cache-write", "\u{f01bc}", "cyan", (t) => t.cacheWrite),
   tokenWidget("input-tokens", "\u{f030c}", "blue", (t) => t.input),
   tokenWidget("output-tokens", "\u{f09da}", "white", (t) => t.output),
-  tokenWidget("total-tokens", "\u{f04f9}", "cyan", (t) => t.input + t.output),
+  tokenWidget("total-tokens", "\u{f04f9}", "cyan", (t) => t.total ?? t.input + t.output),
   {
     type: "tokens",
     baseOptions: ["raw", "icon"],

@@ -4,6 +4,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { ansiSegments } from "../core/ansi.mjs";
 import { stripAnsi } from "../core/colors.mjs";
+import { formatTime } from "../core/format.mjs";
+import { renderLines } from "../core/render.mjs";
+import { normalizeConfig } from "../core/config.mjs";
+import { buildData } from "../core/data.mjs";
 import { buildAgyData } from "../core/sources/agy.mjs";
 import { buildCopilotData, effortOf } from "../core/sources/copilot.mjs";
 import { buildOpencodeData, readOpencodeStatus } from "../core/sources/opencode.mjs";
@@ -23,8 +27,26 @@ test("agy: the input maps to model, effort, title, cost, and context", () => {
   assert.equal(d.costUsd, 0.125);
   assert.equal(d.contextTokens, 45200);
   assert.equal(d.contextMaxTokens, 1000000);
+  assert.equal(d.usingSubscription, false);
   assert.equal(d.rateLimits, undefined);
+  assert.equal(buildAgyData({ ...agy, cost: { total_usd: 0.4213, subagent_usd: 0, estimated: false } }, {}, NOW).costUsd, 0.4213);
   assert.equal(buildAgyData({ ...agy, cost: { total_cost_usd: 2 } }, {}, NOW).costUsd, 2);
+  assert.equal(buildAgyData({ ...agy, plan_tier: "Pro" }, {}, NOW).usingSubscription, true);
+});
+
+test("agy: total-time and elapsed are hidden when duration is missing, and cost reads total_usd", async () => {
+  const file = path.join(tempDir(), "config.json");
+  const line = [
+    { type: "cost", options: { raw: true, showSubscription: true } },
+    { type: "total-time", options: { raw: true } },
+    { type: "elapsed", options: { raw: true } },
+    { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "session" } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const payload = { ...agy, cost: { total_usd: 0.4213, subagent_usd: 0, estimated: false }, plan_tier: "Pro" };
+  const out = await statusline(JSON.stringify(payload), { env, now: NOW, source: "agy" });
+  assert.equal(out, "$0.4213 (sub) 99.6%");
 });
 
 test("agy: statusline uses terminal_width for a flex-separator", async () => {
@@ -145,6 +167,43 @@ test("copilot: before the first response the context is unknown and the window c
   assert.equal(d.contextMaxTokens, 200000);
   assert.equal(d.thinkingLevel, undefined);
   assert.equal(d.aiCredits, 0);
+  assert.equal(buildCopilotData({ ...start, ai_used: undefined }, {}, NOW).aiCredits, 0);
+  assert.equal(buildCopilotData({ ...start, model: { id: "gpt-6", effort: "low" } }, {}, NOW).thinkingLevel, "low");
+});
+
+test("copilot: session and turn cache-hit-rate use session totals vs current_usage", async () => {
+  const multiTurn = {
+    ...copilot,
+    context_window: {
+      ...copilot.context_window,
+      total_input_tokens: 100000,
+      total_output_tokens: 2000,
+      total_cache_read_tokens: 80000,
+      total_cache_write_tokens: 10000,
+      current_usage: {
+        input_tokens: 50000,
+        output_tokens: 500,
+        cache_read_input_tokens: 45000,
+        cache_creation_input_tokens: 0,
+      },
+    },
+  };
+  const d = buildCopilotData(multiTurn, {}, NOW);
+  assert.deepEqual(d.tokens, { input: 100000, output: 2000, freshInput: 10000, cacheRead: 80000, cacheWrite: 10000 });
+  assert.equal(d.cacheHit.session, 80);
+  assert.equal(d.cacheHit.turn, 90);
+
+  const file = path.join(tempDir(), "config.json");
+  const line = [
+    { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "session" } },
+    { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "turn" } },
+    { type: "cache-read", options: { raw: true } },
+    { type: "cache-write", options: { raw: true } },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const out = await statusline(JSON.stringify(multiTurn), { env, now: NOW, source: "copilot" });
+  assert.equal(out, "80.0% 90.0% 80k 10k");
 });
 
 test("copilot: the effort is read from the display name", () => {
@@ -291,7 +350,10 @@ test("pi: session totals, counts, cost by provider, context, thinking level, and
   assert.equal(d.provider, "deepseek");
   assert.equal(d.thinkingLevel, "high");
   assert.equal(d.sessionName, "demo");
-  assert.deepEqual(d.tokens, { input: 1500, output: 300, freshInput: 1500, cacheRead: 7100, cacheWrite: 0 });
+  assert.deepEqual(d.tokens, { input: 1500, output: 300, freshInput: 1500, cacheRead: 7100, cacheWrite: 0, total: 8900 });
+  assert.ok(Math.abs(d.cacheHit.session - (7100 / 8600) * 100) < 1e-9);
+  assert.ok(Math.abs(d.cacheHit.turn - (4000 / 4500) * 100) < 1e-9);
+  assert.equal(d.lastActivityMs, NOW - 10_000);
   assert.ok(Math.abs(d.costUsd - 0.035) < 1e-9);
   assert.deepEqual(d.metrics, {
     userMessages: 1,
@@ -398,7 +460,10 @@ test("opencode: selected model, context from the last answer, session totals, co
   assert.equal(d.contextTokens, 3110);
   assert.equal(d.contextMaxTokens, 100000);
   assert.equal(d.contextPercent, 3.11);
-  assert.deepEqual(d.tokens, { input: 3000, output: 310, freshInput: 3000, cacheRead: 1000, cacheWrite: 0 });
+  assert.deepEqual(d.tokens, { input: 3000, output: 310, freshInput: 3000, cacheRead: 1000, cacheWrite: 0, total: 4310 });
+  assert.equal(d.cacheHit.session, 25);
+  assert.ok(Math.abs(d.cacheHit.turn - (1000 / 3000) * 100) < 1e-9);
+  assert.equal(d.lastActivityMs, NOW - 40_000);
   assert.equal(d.costUsd, 0.75);
   assert.equal(d.durationMs, 120_000);
   assert.deepEqual(d.metrics, {
@@ -424,7 +489,98 @@ test("opencode: the home screen has no session data", () => {
   assert.equal(d.cwd, "/home/user");
   assert.equal(d.contextTokens, undefined);
   assert.equal(d.costUsd, undefined);
+  assert.equal(d.durationMs, undefined);
+  assert.equal(d.lastActivityMs, undefined);
   assert.equal(d.metrics, undefined);
+  const cfg = normalizeConfig({
+    separator: "space",
+    lines: [
+      [
+        { type: "model", options: { raw: true } },
+        { type: "total-time", options: { raw: true } },
+        { type: "last-activity", options: { raw: true } },
+      ],
+    ],
+  });
+  assert.deepEqual(renderLines(cfg, d, { colorLevel: "none" }), ["Flash"]);
+});
+
+test("opencode: falls back to message sums when session.tokens is absent", () => {
+  const ctx = opencodeContext();
+  const baseSession = ctx.data.session.get("ses_1");
+  ctx.data.session.get = () => ({ ...baseSession, tokens: undefined });
+  const d = buildOpencodeData({ ctx, sessionID: "ses_1", now: NOW });
+  assert.deepEqual(d.tokens, { input: 3000, output: 320, freshInput: 3000, cacheRead: 2000, cacheWrite: 0, total: 5320 });
+  assert.equal(d.cacheHit.session, 40);
+  assert.ok(Math.abs(d.cacheHit.turn - (1000 / 3000) * 100) < 1e-9);
+});
+
+test("pi and opencode: cache-hit-rate, total-tokens, and last-activity render accurately", () => {
+  const cfg = normalizeConfig({
+    separator: "space",
+    lines: [
+      [
+        { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "session" } },
+        { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "turn" } },
+        { type: "total-tokens", options: { raw: true } },
+        { type: "last-activity", options: { raw: true } },
+      ],
+    ],
+  });
+  const piData = buildPiData({ ...piContext(), now: NOW });
+  assert.deepEqual(renderLines(cfg, piData, { colorLevel: "none" }), [
+    `82.6% 88.9% 8.9k ${formatTime(NOW - 10_000)}`,
+  ]);
+  const ocData = buildOpencodeData({ ctx: opencodeContext(), sessionID: "ses_1", now: NOW });
+  assert.deepEqual(renderLines(cfg, ocData, { colorLevel: "none" }), [
+    `25.0% 33.3% 4.3k ${formatTime(NOW - 40_000)}`,
+  ]);
+});
+
+test("claude: prompt_cache.hit_ratio, workspace.git_worktree, and all-zero current_usage after compact", () => {
+  const full = fixture("full");
+  const withCache = buildData({ ...full, prompt_cache: { hit_ratio: 0.95, warm: true } }, {}, NOW);
+  assert.equal(withCache.cacheHit.session, 95);
+  assert.ok(Math.abs(withCache.cacheHit.turn - (40000 / 45200) * 100) < 1e-9);
+
+  const cfg = normalizeConfig({
+    separator: "space",
+    lines: [
+      [
+        { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "session" } },
+        { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "turn" } },
+        { type: "worktree", options: { raw: true } },
+      ],
+    ],
+  });
+  const withGitWorktree = buildData(
+    { ...full, prompt_cache: { hit_ratio: 0.95 }, workspace: { ...full.workspace, git_worktree: "feature-xyz" } },
+    {},
+    NOW,
+  );
+  assert.deepEqual(renderLines(cfg, withGitWorktree, { colorLevel: "none" }), ["95.0% 88.5% feature-xyz"]);
+
+  const afterCompact = buildData(
+    {
+      ...full,
+      context_window: {
+        total_input_tokens: 0,
+        total_output_tokens: 0,
+        context_window_size: 200000,
+        used_percentage: null,
+        current_usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        },
+      },
+    },
+    {},
+    NOW,
+  );
+  assert.equal(afterCompact.contextTokens, undefined);
+  assert.equal(afterCompact.contextPercent, undefined);
 });
 
 test("opencode: live status reads running, subagents, scripts, shells, and shell mode", () => {

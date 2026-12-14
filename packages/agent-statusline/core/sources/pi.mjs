@@ -2,6 +2,8 @@
 // The data names follow pi-footer src/index.ts. Each read is guarded, so a pi API change
 // hides one widget and does not stop the footer.
 
+import { cacheHitPercent } from "../data.mjs";
+
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const str = (value) => (typeof value === "string" && value ? value : undefined);
 
@@ -46,6 +48,7 @@ export function sessionMetrics(entries) {
     compactions: 0,
     firstMs: undefined,
     lastMs: undefined,
+    lastTurn: undefined,
   };
   const costs = new Map();
   const addUsage = (usage, provider, model) => {
@@ -81,7 +84,14 @@ export function sessionMetrics(entries) {
     else if (message.role === "compactionSummary") m.compactions += 1;
     else if (message.role === "assistant") {
       m.assistantMessages += 1;
-      addUsage(message.usage, message.provider, message.model);
+      if (message.usage && typeof message.usage === "object") {
+        addUsage(message.usage, message.provider, message.model);
+        m.lastTurn = {
+          freshInput: num(message.usage.input) ?? 0,
+          cacheRead: num(message.usage.cacheRead) ?? 0,
+          cacheWrite: num(message.usage.cacheWrite) ?? 0,
+        };
+      }
     }
   }
   return { ...m, costBreakdown: [...costs.values()] };
@@ -112,6 +122,7 @@ export function buildPiData({ ctx, pi, footerData, extras = {}, now = Date.now()
   }
   return {
     now,
+    lastActivityMs: totals.lastMs,
     model: str(model?.id),
     provider: str(model?.provider),
     thinkingLevel: model?.reasoning ? str(safe(() => pi.getThinkingLevel())) : undefined,
@@ -128,6 +139,13 @@ export function buildPiData({ ctx, pi, footerData, extras = {}, now = Date.now()
       freshInput: totals.input,
       cacheRead: totals.cacheRead,
       cacheWrite: totals.cacheWrite,
+      total: totals.totalTokens,
+    },
+    cacheHit: {
+      session: cacheHitPercent(totals.input, totals.cacheRead, totals.cacheWrite),
+      turn: totals.lastTurn
+        ? cacheHitPercent(totals.lastTurn.freshInput, totals.lastTurn.cacheRead, totals.lastTurn.cacheWrite)
+        : undefined,
     },
     costUsd: totals.cost,
     durationMs: totals.firstMs === undefined ? undefined : Math.max(0, now - totals.firstMs),
