@@ -4,6 +4,19 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - 2026-12-14
+
+### Fixed
+
+- `cache-hit-rate`: honor `cacheHitSource` (`session` vs `turn`) across all tools — reads Claude Code `prompt_cache.hit_ratio` (session) vs `current_usage` (turn), Copilot session totals vs `current_usage`, pi branch totals vs last assistant turn, OpenCode session totals (with message-sum fallback) vs last assistant turn, and agy `current_usage`.
+- `cache-read` and `cache-write` in Copilot CLI now read session totals (`total_cache_read_tokens`, `total_cache_write_tokens`), matching `input-tokens` and `output-tokens`.
+- `total-tokens` in pi and OpenCode now includes cached tokens, matching Claude Code, agy, and Copilot.
+- `cost` in agy now reads `cost.total_usd` and sets `usingSubscription` from `plan_tier` or `quota`; Copilot falls back to `0.00 AIC` instead of `$0.0000` when `ai_used` is absent and also accepts `model.effort` / `effort.level` for `thinking-level`.
+- `total-time` and `elapsed` now hide when session duration is unavailable (such as in agy and on OpenCode's home screen) instead of showing `0m`.
+- `last-activity` now uses the last message timestamp in pi and OpenCode instead of ticking with the current clock time.
+- Claude Code: `worktree` now also reads `workspace.git_worktree`, and an all-zero `current_usage` object after `/compact` shows `?` instead of `0%`.
+- `input-speed`, `output-speed`, and `total-speed` now honor `hideWhenZero: true` when the rate is `0/min`.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added
@@ -107,6 +120,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - CLI: `init`, `install`, `uninstall`, `preview`, and `doctor`.
 - Git data is cached for 2 seconds and refreshed in the background when git is slow.
 
+[0.7.1]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.7.0...agent-statusline@v0.7.1
 [0.7.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.6.0...agent-statusline@v0.7.0
 [0.6.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.5.0...agent-statusline@v0.6.0
 [0.5.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.4.0...agent-statusline@v0.5.0
