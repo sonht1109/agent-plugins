@@ -12,9 +12,13 @@ function xdgDir(env, name) {
   return value && path.isAbsolute(value) ? value : "";
 }
 
+function homeDir(env) {
+  return env.HOME && path.isAbsolute(env.HOME) ? env.HOME : os.homedir();
+}
+
 export function configDir(env = process.env) {
   const xdg = xdgDir(env, "XDG_CONFIG_HOME");
-  return path.join(xdg || path.join(os.homedir(), ".config"), "agent-statusline");
+  return path.join(xdg || path.join(homeDir(env), ".config"), "agent-statusline");
 }
 
 export function configFile(env = process.env) {
@@ -29,33 +33,33 @@ export function backupFile(env = process.env, tool = "claude") {
 
 export function cacheDir(env = process.env) {
   const xdg = xdgDir(env, "XDG_CACHE_HOME");
-  return path.join(xdg || path.join(os.homedir(), ".cache"), "agent-statusline");
+  return path.join(xdg || path.join(homeDir(env), ".cache"), "agent-statusline");
 }
 
 export function claudeSettingsFile(env = process.env) {
-  const dir = env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(os.homedir(), ".claude");
+  const dir = env.CLAUDE_CONFIG_DIR ? path.resolve(env.CLAUDE_CONFIG_DIR) : path.join(homeDir(env), ".claude");
   return path.join(dir, "settings.json");
 }
 
-export function agySettingsFile() {
-  return path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
+export function agySettingsFile(env = process.env) {
+  return path.join(homeDir(env), ".gemini", "antigravity-cli", "settings.json");
 }
 
 /** The GitHub Copilot CLI user settings. Copilot keeps its files in $COPILOT_HOME (default ~/.copilot). */
 export function copilotSettingsFile(env = process.env) {
-  const dir = env.COPILOT_HOME ? path.resolve(env.COPILOT_HOME) : path.join(os.homedir(), ".copilot");
+  const dir = env.COPILOT_HOME ? path.resolve(env.COPILOT_HOME) : path.join(homeDir(env), ".copilot");
   return path.join(dir, "settings.json");
 }
 
 export function piSettingsFile(env = process.env) {
-  const dir = env.PI_CODING_AGENT_DIR ? path.resolve(env.PI_CODING_AGENT_DIR) : path.join(os.homedir(), ".pi", "agent");
+  const dir = env.PI_CODING_AGENT_DIR ? path.resolve(env.PI_CODING_AGENT_DIR) : path.join(homeDir(env), ".pi", "agent");
   return path.join(dir, "settings.json");
 }
 
 /** The OpenCode TUI config. OpenCode reads TUI plugins from cli.json, not from opencode.json. */
 export function opencodeCliFile(env = process.env) {
   const xdg = xdgDir(env, "XDG_CONFIG_HOME");
-  return path.join(xdg || path.join(os.homedir(), ".config"), "opencode", "cli.json");
+  return path.join(xdg || path.join(homeDir(env), ".config"), "opencode", "cli.json");
 }
 
 /** The real path of the package folder. */

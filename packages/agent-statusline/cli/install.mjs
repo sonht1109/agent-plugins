@@ -103,7 +103,7 @@ function configNote(env) {
 // without the claude CLI on PATH, for example in an IDE, so it has none.
 export const SETTINGS_TOOLS = {
   claude: { file: (env) => claudeSettingsFile(env) },
-  agy: { file: () => agySettingsFile(), cli: "agy" },
+  agy: { file: (env) => agySettingsFile(env), cli: "agy" },
   copilot: { file: (env) => copilotSettingsFile(env), cli: "copilot" },
 };
 

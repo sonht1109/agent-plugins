@@ -100,7 +100,7 @@ function settingsToolLine(tool, file, env, lines, warnings) {
 
 // The agy, Copilot, pi, and OpenCode setup. A tool that is not on PATH and has no config is not shown.
 function otherToolLines(env, lines, warnings) {
-  settingsToolLine("agy", agySettingsFile(), env, lines, warnings);
+  settingsToolLine("agy", agySettingsFile(env), env, lines, warnings);
   settingsToolLine("copilot", copilotSettingsFile(env), env, lines, warnings);
 
   const piFile = piSettingsFile(env);
