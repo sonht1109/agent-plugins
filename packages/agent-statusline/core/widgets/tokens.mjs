@@ -104,7 +104,8 @@ export const tokenWidgets = [
     render: (d, o, put) => {
       // GitHub Copilot has no USD cost. It counts AI credits.
       if (d.costUsd === undefined && d.aiCredits !== undefined) return put(`${d.aiCredits.toFixed(2)} AIC`);
-      const usd = d.costUsd ?? 0;
+      if (d.costUsd === undefined) return undefined;
+      const usd = d.costUsd;
       const cost = o.costFormatStyle === "compact" ? `$${usd.toFixed(3)}` : `$${usd.toFixed(usd < 1 ? 4 : 2)}`;
       return put(`${cost}${o.showSubscription && d.usingSubscription ? " (sub)" : ""}`);
     },

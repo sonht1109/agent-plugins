@@ -31,11 +31,15 @@ test("agy: the input maps to model, effort, title, cost, and context", () => {
   assert.equal(d.rateLimits, undefined);
   assert.equal(buildAgyData({ ...agy, cost: { total_usd: 0.4213, subagent_usd: 0, estimated: false } }, {}, NOW).costUsd, 0.4213);
   assert.equal(buildAgyData({ ...agy, cost: { total_cost_usd: 2 } }, {}, NOW).costUsd, 2);
+  assert.equal(buildAgyData({ ...agy, cost: { estimated: 0.05 } }, {}, NOW).costUsd, 0.05);
+  assert.equal(buildAgyData({ ...agy, cost: { estimated: true } }, {}, NOW).costUsd, undefined);
+  assert.equal(buildAgyData({ ...agy, cost: undefined }, {}, NOW).costUsd, undefined);
   assert.equal(buildAgyData({ ...agy, plan_tier: "Pro" }, {}, NOW).usingSubscription, true);
 });
 
-test("agy: total-time and elapsed are hidden when duration is missing, and cost reads total_usd", async () => {
-  const file = path.join(tempDir(), "config.json");
+test("agy: total-time and elapsed read transcript start time, hide when missing, and cost hides when omitted", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "config.json");
   const line = [
     { type: "cost", options: { raw: true, showSubscription: true } },
     { type: "total-time", options: { raw: true } },
@@ -43,10 +47,38 @@ test("agy: total-time and elapsed are hidden when duration is missing, and cost 
     { type: "cache-hit-rate", options: { raw: true, cacheHitSource: "session" } },
   ];
   fs.writeFileSync(file, JSON.stringify({ separator: "space", lines: [line] }));
-  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1" };
+  const env = { AGENT_STATUSLINE_CONFIG: file, NO_COLOR: "1", HOME: dir };
   const payload = { ...agy, cost: { total_usd: 0.4213, subagent_usd: 0, estimated: false }, plan_tier: "Pro" };
   const out = await statusline(JSON.stringify(payload), { env, now: NOW, source: "agy" });
   assert.equal(out, "$0.4213 (sub) 99.6%");
+  const withoutCost = { ...agy, cost: undefined, plan_tier: "Pro" };
+  assert.equal(await statusline(JSON.stringify(withoutCost), { env, now: NOW, source: "agy" }), "99.6%");
+
+  // Transcript in ~/.gemini/antigravity-cli/brain/<id> when transcript_path points to .gemini/antigravity/brain/<id>.
+  const cid = "11111111-2222-4333-8444-555555555555";
+  const cliTranscript = path.join(dir, ".gemini", "antigravity-cli", "brain", cid, ".system_generated", "logs", "transcript.jsonl");
+  fs.mkdirSync(path.dirname(cliTranscript), { recursive: true });
+  const startedAt = new Date(NOW - 3_900_000).toISOString();
+  fs.writeFileSync(
+    cliTranscript,
+    `${JSON.stringify({ step_index: 0, created_at: startedAt, content: "x".repeat(5000) })}\n`,
+  );
+  const withTranscript = {
+    ...withoutCost,
+    conversation_id: cid,
+    transcript_path: path.join(dir, ".gemini", "antigravity", "brain", cid, ".system_generated", "logs", "transcript.jsonl"),
+  };
+  assert.equal(await statusline(JSON.stringify(withTranscript), { env, now: NOW, source: "agy" }), "1h 5m 1h 5m 99.6%");
+  // Direct cost.total_duration_ms takes precedence over transcript start time.
+  assert.equal(
+    buildAgyData({ ...withTranscript, cost: { total_duration_ms: 120_000 } }, env, NOW).durationMs,
+    120_000,
+  );
+  // Path traversal in conversation_id is ignored.
+  assert.equal(
+    buildAgyData({ ...withoutCost, conversation_id: "../evil", transcript_path: undefined }, env, NOW).durationMs,
+    undefined,
+  );
 });
 
 test("agy: statusline uses terminal_width for a flex-separator", async () => {
@@ -497,6 +529,7 @@ test("opencode: the home screen has no session data", () => {
     lines: [
       [
         { type: "model", options: { raw: true } },
+        { type: "cost", options: { raw: true } },
         { type: "total-time", options: { raw: true } },
         { type: "last-activity", options: { raw: true } },
       ],

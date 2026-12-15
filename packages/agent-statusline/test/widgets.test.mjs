@@ -97,6 +97,8 @@ const CASES = [
   ["context-bar", "context-bar", RAW, full, `[${"█".repeat(7)}${"░".repeat(25)}] 45.2k/200k (23%)`],
   ["context-bar short-only", "context-bar", { ...RAW, contextBarMode: "short-only" }, full, `▓▓${"░".repeat(8)}`],
   ["cost", "cost", RAW, full, "$0.4321"],
+  ["cost zero", "cost", RAW, minimal, "$0.0000"],
+  ["cost hidden when missing", "cost", RAW, full, "", { data: { costUsd: undefined } }],
   ["cost compact", "cost", { ...RAW, costFormatStyle: "compact" }, full, "$0.432"],
   ["cost with subscription", "cost", { ...RAW, showSubscription: true }, extras, "$2.50 (sub)"],
   ["cache-hit-rate", "cache-hit-rate", RAW, full, "88.5%"],
