@@ -4,6 +4,13 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2026-12-15
+
+### Fixed
+
+- `cost` now hides cleanly when a tool omits cost (such as agy when no cost is reported on subscription plans, or OpenCode's home screen) instead of showing `$0.0000`. Tools that explicitly report `0` still show `$0.0000`, and agy also accepts a numeric `cost.estimated` fallback.
+- `total-time`, `elapsed`, and `session-start` now work in agy by reading the first entry's `created_at` timestamp from the conversation's `transcript.jsonl` when `cost.total_duration_ms` is absent (resolving both `.gemini/antigravity/brain` and `.gemini/antigravity-cli/brain`).
+
 ## [0.7.1] - 2026-12-14
 
 ### Fixed
@@ -120,6 +127,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - CLI: `init`, `install`, `uninstall`, `preview`, and `doctor`.
 - Git data is cached for 2 seconds and refreshed in the background when git is slow.
 
+[0.7.2]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.7.1...agent-statusline@v0.7.2
 [0.7.1]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.7.0...agent-statusline@v0.7.1
 [0.7.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.6.0...agent-statusline@v0.7.0
 [0.6.0]: https://github.com/sonht1109/agent-plugins/compare/agent-statusline@v0.5.0...agent-statusline@v0.6.0
