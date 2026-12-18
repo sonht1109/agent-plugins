@@ -52,6 +52,7 @@ function renderLine(line, config, data, ctx, width) {
   const right = joinSegments(rendered.slice(flex + 1), config, ctx);
   if (!right) return left;
   if (!left) return right;
+  if (ctx.flexSeparator !== undefined) return left + ctx.flexSeparator + right;
   const spaces = width ? Math.max(1, width - visibleWidth(left) - visibleWidth(right)) : 1;
   return `${left}${" ".repeat(spaces)}${right}`;
 }
@@ -74,11 +75,16 @@ function statusRow(config, statuses, ctx) {
  * The output lines. A line with no visible widget is not included.
  * When the data has pi extension statuses, a status row comes last.
  * `width` is the terminal width, or undefined when it is not known.
+ * `flexSeparator` can mark a gap for an adapter that handles layout itself.
  * `themeFg(name, text)` colors the `pi:<name>` colors. Only pi gives it.
  */
-export function renderLines(config, data, { width, colorLevel = config.terminal.colorLevel, themeFg } = {}) {
+export function renderLines(
+  config,
+  data,
+  { width, colorLevel = config.terminal.colorLevel, themeFg, flexSeparator } = {},
+) {
   if (!config.enabled) return [];
-  const ctx = { minimalist: config.minimalist, colorLevel, themeFg };
+  const ctx = { minimalist: config.minimalist, colorLevel, themeFg, flexSeparator };
   const effective = lineWidth(config, width);
   const lines = config.lines
     .map((line) => renderLine(line, config, data, ctx, effective))

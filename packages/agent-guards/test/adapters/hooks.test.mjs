@@ -270,3 +270,60 @@ describe("copilot launcher", () => {
     }
   });
 });
+
+describe("Codex command hooks", () => {
+  const request = (event, fields = {}) => run("codex", "agent-guards.mjs", [], {
+    hook_event_name: event, session_id: "codex-session", cwd: project, tool_name: "Bash", ...fields,
+  });
+  const before = (command) => request("PreToolUse", { tool_input: { command } })?.hookSpecificOutput;
+
+  test("SessionStart injects context, empty, unknown and invalid events do nothing", () => {
+    assert.deepEqual(request("SessionStart").hookSpecificOutput, {
+      hookEventName: "SessionStart", additionalContext: MASKED_SECRETS_RULE,
+    });
+    for (const event of ["PreToolUse", "PostToolUse", "Other"]) assert.equal(request(event), null);
+    assert.equal(run("codex", "agent-guards.mjs", [], "bad json"), null);
+  });
+
+  test("shell, MCP, multi-file patches, move destinations and the hook file are checked", () => {
+    assert.equal(before("cat .env").permissionDecision, "deny");
+    assert.equal(before("cat README.md"), undefined);
+    const mcp = request("PreToolUse", { tool_name: "mcp__fs__read_file", tool_input: { path: ".env" } });
+    assert.equal(mcp.hookSpecificOutput.permissionDecision, "deny");
+    const patch = (body) => request("PreToolUse", {
+      tool_name: "apply_patch", tool_input: { command: `*** Begin Patch\n${body}\n*** End Patch` },
+    });
+    assert.equal(patch("*** Add File: notes.txt\n+ok"), null);
+    for (const header of ["*** Add File: .env", "*** Update File: .env", "*** Delete File: .env", "*** Move to: .env"]) {
+      const denied = patch(`*** Update File: notes.txt\n${header}`);
+      assert.equal(denied.hookSpecificOutput.permissionDecision, "deny");
+    }
+    const file = path.join(tmp, "codex home", "hooks.json");
+    const r = spawnSync(process.execPath, [path.join(ROOT, "adapters/codex/agent-guards.mjs")], {
+      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "apply_patch",
+        tool_input: { command: `*** Begin Patch\n*** Delete File: ${file}\n*** End Patch` } }),
+      env: { ...env, CODEX_HOME: path.dirname(file) }, encoding: "utf8",
+    });
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "deny");
+  });
+
+  test("masked feedback replaces only changed results, placeholders round trip within one session", () => {
+    const post = (tool_response) => request("PostToolUse", { tool_input: { command: "test" }, tool_response });
+    assert.equal(post("plain text"), null);
+    const masked = post(`DB_PASSWORD=${SECRET}`);
+    assert.equal(masked.decision, "block");
+    assert.match(masked.reason, PLACEHOLDER);
+    assert.ok(!JSON.stringify(masked).includes(SECRET));
+    const ph = masked.reason.split("=")[1];
+    assert.deepEqual(before(`echo ${ph}`), {
+      hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { command: `echo ${SECRET}` },
+    });
+    assert.equal(before(`echo ${LEGACY}`).permissionDecision, "deny");
+    assert.equal(before(`cat .env && echo ${ph}`).permissionDecision, "deny");
+    const denied = request("PreToolUse", { session_id: "other", tool_input: { command: ph } });
+    assert.equal(denied.hookSpecificOutput.permissionDecision, "deny");
+    const nested = post({ content: [{ type: "text", text: `DB_PASSWORD=${SECRET}` }] });
+    assert.match(JSON.parse(nested.reason).content[0].text, PLACEHOLDER);
+    assert.ok(!nested.reason.includes(SECRET));
+  });
+});

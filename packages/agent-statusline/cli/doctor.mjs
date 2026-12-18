@@ -15,6 +15,7 @@ import {
   renderScript,
 } from "../core/paths.mjs";
 import { widgetSpec } from "../core/widgets/registry.mjs";
+import { codexProvider } from "./codex.mjs";
 import { isRecord, readJson } from "./files.mjs";
 import { isOurCommand, onPath, opencodePluginInstalled, piPackages, scriptPath } from "./install.mjs";
 import { sampleInput } from "./sample.mjs";
@@ -103,6 +104,26 @@ function otherToolLines(env, lines, warnings) {
   settingsToolLine("agy", agySettingsFile(env), env, lines, warnings);
   settingsToolLine("copilot", copilotSettingsFile(env), env, lines, warnings);
 
+  if (onPath("codex", env)) {
+    const provider = codexProvider(env);
+    if (provider.error) warnings.push(provider.error);
+    if (provider.script) {
+      const version = copyVersion("codex", readVersion(provider.root), "agent-statusline update codex", warnings);
+      lines.push(`codex     MCP provider registered${version}. Check selection in /statusline`);
+      if (provider.config && provider.config !== configFile(env))
+        warnings.push('Codex uses a different config. Run "agent-statusline install codex" to use this one');
+      if (path.isAbsolute(provider.command) && !fs.existsSync(provider.command))
+        warnings.push('Missing Node executable for Codex. Run "agent-statusline install codex"');
+      if (provider.disabled) warnings.push("The Codex MCP provider is disabled in config.toml");
+      if (!fs.existsSync(provider.script))
+        warnings.push(`Missing Codex provider: ${provider.script}. Run "agent-statusline install codex"`);
+    } else if (provider.conflict) {
+      lines.push("codex     another MCP server uses the agent-statusline name");
+    } else if (!provider.error) {
+      lines.push('codex     not installed. Run "agent-statusline install codex"');
+    }
+  }
+
   const piFile = piSettingsFile(env);
   if (onPath("pi", env) || fs.existsSync(piFile)) {
     const { ours, piFooter, error } = piPackages(env);
@@ -160,7 +181,10 @@ export function doctor({ env = process.env, runs = 5 } = {}) {
   const piOpencodeOnly = [
     ...new Set(
       enabledWidgets
-        .filter((w) => widgetSpec(w.type)?.tools?.some((t) => t === "pi" || t === "opencode"))
+        .filter((w) => {
+          const tools = widgetSpec(w.type)?.tools;
+          return tools?.every((t) => t === "pi" || t === "opencode");
+        })
         .map((w) => w.type),
     ),
   ];

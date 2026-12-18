@@ -1,7 +1,7 @@
 {
   "name": "@sonht1109/agent-guards",
   "version": "0.3.1",
-  "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model. For Claude Code, GitHub Copilot, agy, OpenCode, and Pi.",
+  "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi.",
   "type": "module",
   "license": "MIT",
   "author": "sonht1109",
@@ -16,6 +16,7 @@
     "pi-package",
     "opencode-plugin",
     "claude-code",
+    "codex-cli",
     "copilot",
     "agy",
     "antigravity",
@@ -30,6 +31,7 @@
   "exports": {
     ".": "./adapters/opencode/index.ts",
     "./pi": "./adapters/pi/index.ts",
+    "./codex/*": "./adapters/codex/*.mjs",
     "./claude/*": "./adapters/claude/*.mjs",
     "./copilot/*": "./adapters/copilot/*.mjs",
     "./agy/*": "./adapters/agy/*.mjs",

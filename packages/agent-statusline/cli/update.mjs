@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { opencodeCliFile, PACKAGE_NAME, packageRoot, piSettingsFile } from "../core/paths.mjs";
+import { changeCodex } from "./codex.mjs";
 import { isRecord, readJson } from "./files.mjs";
 import {
   isNpxPath,
@@ -150,6 +151,7 @@ function updateOpencode({ env, changed }) {
 }
 
 const STEPS = {
+  codex: ({ env }) => changeCodex("update", env),
   claude: (o) => updateSettings("claude", o),
   agy: (o) => updateSettings("agy", o),
   copilot: (o) => updateSettings("copilot", o),

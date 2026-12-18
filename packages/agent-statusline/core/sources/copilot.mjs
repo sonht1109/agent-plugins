@@ -84,6 +84,7 @@ export function buildCopilotData(input, env = process.env, now = Date.now()) {
     },
     costUsd: undefined,
     aiCredits: aiCreditsOf(input.ai_used) ?? 0,
+    creditUnit: "AIC",
     usingSubscription: false,
     rateLimits: undefined,
     pr: undefined,

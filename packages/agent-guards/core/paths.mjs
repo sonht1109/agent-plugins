@@ -36,6 +36,11 @@ export function stateDir() {
   return path.join(os.homedir(), ".cache", "agent-guards", "secretmask");
 }
 
+export function codexHooksFile() {
+  const dir = process.env.CODEX_HOME;
+  return path.join(dir ? path.resolve(dir) : path.join(os.homedir(), ".codex"), "hooks.json");
+}
+
 export function copilotHome() {
   const env = process.env.COPILOT_HOME;
   return env ? path.resolve(env) : path.join(os.homedir(), ".copilot");

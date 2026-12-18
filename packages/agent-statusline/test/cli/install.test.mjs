@@ -324,3 +324,53 @@ test("update: when npm updates the global copy that runs, the new copy updates t
   assert.match(lines[0], new RegExp(`^npm +ok +updated ${VERSION} -> 9\\.9\\.9$`));
   assert.equal(lines[1], `opencode ok      OpenCode loads ${copy} (9.9.9). Restart OpenCode`);
 });
+
+test("Codex MCP registration, update and removal respect other servers and CODEX_HOME", posixOnly, () => {
+  const s = sandbox();
+  s.env.CODEX_HOME = path.join(s.base, "custom codex");
+  fs.mkdirSync(s.env.CODEX_HOME);
+  const file = path.join(s.env.CODEX_HOME, "servers.json");
+  const other = { name: "other", transport: { type: "streamable_http" } };
+  fs.writeFileSync(file, JSON.stringify([other]));
+  fs.writeFileSync(
+    path.join(s.base, "bin", "codex"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const file = process.env.CODEX_HOME + "/servers.json";
+const servers = JSON.parse(fs.readFileSync(file));
+const [cmd, action, name, ...opts] = process.argv.slice(2);
+const env = {};
+while (opts[0] === "--env") {
+  opts.shift();
+  const [key, val] = opts.shift().split("=");
+  env[key] = val;
+}
+const [dash, command, ...args] = opts;
+if (cmd !== "mcp") process.exit(1);
+if (action === "list" && name === "--json") console.log(JSON.stringify(servers));
+else if (action === "add" && dash === "--")
+  fs.writeFileSync(file, JSON.stringify([...servers, {name, transport: {type: "stdio", command, args, env}}]));
+else if (action === "remove") fs.writeFileSync(file, JSON.stringify(servers.filter(s => s.name !== name)));
+else process.exit(1);
+`,
+    { mode: 0o755 },
+  );
+  assert.match(s.cli("install", "codex").stdout, /\/statusline/);
+  assert.match(s.cli("install", "codex").stdout, /already/);
+  const entries = () => JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(entries().length, 2);
+  assert.equal(entries()[1].transport.env.AGENT_STATUSLINE_CONFIG, s.config);
+  assert.deepEqual(entries()[1].transport.args, [path.join(ROOT, "adapters/codex/server.mjs")]);
+  assert.match(s.cli("doctor").stdout, /codex +MCP provider registered/);
+  assert.match(s.cli("update", "codex", "--skip-global").stdout, /Restart Codex/);
+  assert.match(s.cli("preview", "codex").stdout, /openai\/gpt-5.5/);
+  assert.equal(s.cli("uninstall", "codex").status, 0);
+  assert.deepEqual(entries(), [other]);
+  assert.match(s.cli("update", "codex", "--skip-global").stdout, /not installed/);
+
+  const conflict = [{ ...other, name: "agent-statusline" }];
+  fs.writeFileSync(file, JSON.stringify(conflict));
+  assert.equal(s.cli("install", "codex", "--force").status, 1);
+  assert.match(s.cli("uninstall", "codex").stdout, /skipped/);
+  assert.deepEqual(entries(), conflict);
+});

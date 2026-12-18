@@ -148,7 +148,7 @@ export const sessionWidgets = [
   },
   {
     type: "runtime",
-    tools: ["pi", "opencode"],
+    tools: ["pi", "opencode", "codex"],
     baseOptions: ["raw", "hideWhenEmpty", "icon", "text"],
     baseOptionDefaults: { hideWhenEmpty: true },
     properties: [

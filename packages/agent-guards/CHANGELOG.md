@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Codex CLI support for protected paths and secret masking through user hooks. Review the hooks in `/hooks` after installation.
+
 ## [0.3.1] - 2026-12-13
 
 ### Fixed

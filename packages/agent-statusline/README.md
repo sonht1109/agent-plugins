@@ -1,6 +1,6 @@
 # agent-statusline
 
-A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline), agy (the Antigravity CLI), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli), [pi](https://github.com/earendil-works/pi), and [OpenCode](https://opencode.ai) 2. The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
+A multi-line statusline for [Claude Code](https://code.claude.com/docs/en/statusline), Codex CLI, agy (the Antigravity CLI), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli), [pi](https://github.com/earendil-works/pi), and [OpenCode](https://opencode.ai) 2. The config format, widgets, and presets are based on [pi-footer](https://github.com/wobondar/pi-footer), a footer extension for pi.
 
 One config file is used by all tools.
 
@@ -71,7 +71,7 @@ Create the config from a preset with `agent-statusline init --preset <name>`, or
 ```sh
 npm i -g @sonht1109/agent-statusline
 agent-statusline init                 # default preset
-agent-statusline install claude       # or agy, copilot, pi, opencode, or all
+agent-statusline install claude       # or codex, agy, copilot, pi, opencode, or all
 agent-statusline config               # optional: change the config in a terminal UI
 ```
 
@@ -80,6 +80,7 @@ Do not run it with `npx`. Each tool points to the installed files, and the npx c
 | Tool       | What `install` does                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `claude`   | Sets `statusLine` in `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`).                                        |
+| `codex`    | Registers a local MCP provider with `codex mcp add`. [Select it in Codex](#codex-cli). |
 | `agy`      | Sets `statusLine` in `~/.gemini/antigravity-cli/settings.json`. The command has the `agy` argument.                            |
 | `copilot`  | Sets `statusLine` in `~/.copilot/settings.json` (or `$COPILOT_HOME/settings.json`). The command has the `copilot` argument.    |
 | `pi`       | Runs `pi install <package folder>`. The pi extension replaces the pi footer.                                                   |
@@ -97,6 +98,16 @@ agent-statusline init --preset powerline
 
 If `statusLine` is already set in your Claude Code, agy, or Copilot settings, `install <tool>` stops and shows the current value. With `--force`, it saves the old value to `~/.config/agent-statusline/<tool>-statusline.backup.json` and replaces it. `uninstall <tool>` puts the old value back.
 
+### Codex CLI
+
+Use a Codex CLI with custom MCP status line providers (tested with 0.179.0). Run `agent-statusline install codex` on the host running Codex. Start a new conversation, open `/statusline`, choose **Choose a status line provider**, and select **Agent Statusline**. If the picker is missing, check that your Codex version supports custom providers and that `tui_extensions_statusline` is enabled.
+
+The installer uses the [Codex MCP CLI](https://developers.openai.com/codex/mcp/) and respects `CODEX_HOME`. It keeps the built-in footer settings and refuses to replace another server named `agent-statusline`. `doctor` checks the registration. Codex filters the environment of MCP servers, so the installer saves the resolved config path. Run `agent-statusline install codex` again if you move the config. Use `/statusline` to verify the selection or switch back to **Default status line** before uninstalling.
+
+The provider reads the displayed thread's snapshot on each refresh. It uses the shared config, including colors and multiple lines. Codex positions flexible gaps with native spacers, so `terminal.widthMode` has no effect. Test the config with `agent-statusline preview codex` or supply a snapshot with `--input <file.json>`.
+
+Use full-screen mode for multi-line presets. In Codex CLI 0.179.0, `--no-alt-screen` shows only the first row and an ellipsis. Choose a single-line preset such as `compact` if you use that flag.
+
 ## Update
 
 ```sh
@@ -108,6 +119,7 @@ agent-statusline update               # or: agent-statusline update <tool>
 | Tool       | What `update` does                                                                                                                                                                        |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude`   | The `statusLine` command runs the script in the global package, so `npm i -g` updates it. `update` sets the command again. If it runs another package folder, `update` does not change it |
+| `codex`    | Checks the registered MCP provider. Restart Codex to load new code |
 | `agy`      | The same as `claude`                                                                                                                                                                      |
 | `copilot`  | The same as `claude`                                                                                                                                                                      |
 | `pi`       | The package folder (from `install pi`) is the global package. For an `npm:@sonht1109/agent-statusline` source, `update` runs `pi update --extension`. Restart pi                          |
@@ -122,10 +134,10 @@ A tool that is not installed is skipped. If one step fails (for example, npm has
 | Command                              | What it does                                                                                                        |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `init [--preset <name>] [--force]`   | Create the config file from a preset                                                                                |
-| `install <tool\|all> [--force]`      | Add the statusline to a tool: `claude`, `agy`, `copilot`, `pi`, or `opencode`. See [Install](#install)              |
+| `install <tool\|all> [--force]`      | Add the statusline to a tool: `claude`, `codex`, `agy`, `copilot`, `pi`, or `opencode`. See [Install](#install)              |
 | `uninstall <tool\|all>`              | Remove it. For Claude Code, agy, and Copilot, put the old `statusLine` back                                         |
 | `update [tool\|all] [--skip-global]` | Update the global package, then the copy of each tool. See [Update](#update)                                        |
-| `preview [--input <file.json>]`      | Show the statusline for sample data (or your own input) in the current folder                                       |
+| `preview [codex] [--input <file.json>]`      | Show the statusline for sample data (or your own input) in the current folder                                       |
 | `config`                             | Edit the config in a terminal UI, with a live preview                                                               |
 | `doctor`                             | Check the config, the setup and version of each tool, and the render time. Show Nerd Font glyphs to check your font |
 
@@ -191,11 +203,12 @@ All pi-footer widget options work, for example `raw`, `icon`, `text`, `hideWhenE
 | Tokens           | `context`, `context-bar`, `context-length`, `context-remaining`, `input-tokens`, `output-tokens`, `total-tokens`, `tokens`, `cache-read`, `cache-write`, `cache-hit-rate`, `cost`, `rate-limit` |
 | Git              | `git-branch`, `git-sha`, `git-status`, `git-clean`, `git-staged`, `git-unstaged`, `git-untracked`, `git-ahead-behind`, `git-insertions`, `git-deletions`, `git-diff`, `git-root`, `git-remote`  |
 | Layout           | `custom-text`, `separator`, `spacer`, `flex-separator`                                                                                                                                          |
-| Claude Code only | `pr`, `worktree`, `vim-mode`, `output-style`, `agent-name`, `claude-version`, `lines-changed`                                                                                                   |
-| pi and OpenCode  | `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, `cost-by-provider`, `runtime`                 |
+| Tool-specific    | `pr`, `worktree`, `vim-mode`, `output-style`, `agent-name`, `claude-version`, `lines-changed`                                                                                                   |
+| pi and OpenCode  | `messages`, `user-messages`, `assistant-messages`, `total-messages`, `tool-results`, `compactions`, `input-speed`, `output-speed`, `total-speed`, `cost-by-provider`                 |
+| pi, OpenCode, Codex CLI | `runtime` |
 | pi only          | `active-tools`, `text-verbosity`, `event`, `external-status`                                                                                                                                    |
 
-A widget is hidden when the tool gives no data for it. `rate-limit` adapts to each tool: Claude Code 5h/7d rate limits (Pro, Max, and Ultra subscribers), agy `quota` buckets for the active model group, and monthly GitHub Copilot AI credit quota (via `gh` or `GH_TOKEN`/`GITHUB_TOKEN` on `/copilot_internal/user`, cached in `~/.cache/agent-statusline/` and refreshed in the background every 2 minutes so renders never wait on the network). It supports `style` (`default`, `compact`, or `remaining`), `showReset`, and the same warning and danger color options as `context`. The older `rate-limit-5h`, `rate-limit-7d`, and `copilot-quota` widget types still work for existing configs. In agy, `claude-version`, `vim-mode`, and `agent-name` also work, and `worktree` in Claude Code reads both `--worktree` sessions and linked git worktrees. In Copilot, `claude-version` and `lines-changed` also work and `cost` shows session AI credits (`AIC`).
+A widget is hidden when the tool gives no data for it. `rate-limit` adapts to each tool: Codex CLI account windows, Claude Code 5h/7d rate limits (Pro, Max, and Ultra subscribers), agy `quota` buckets for the active model group, and monthly GitHub Copilot AI credit quota (via `gh` or `GH_TOKEN`/`GITHUB_TOKEN` on `/copilot_internal/user`, cached in `~/.cache/agent-statusline/` and refreshed in the background every 2 minutes so renders never wait on the network). It supports `style` (`default`, `compact`, or `remaining`), `showReset`, and the same warning and danger color options as `context`. The older `rate-limit-5h`, `rate-limit-7d`, and `copilot-quota` widget types still work for existing configs. In agy, `claude-version`, `vim-mode`, and `agent-name` also work, and `worktree` in Claude Code reads both `--worktree` sessions and linked git worktrees. In Copilot, `claude-version` and `lines-changed` also work and `cost` shows session AI credits (`AIC`).
 
 The pi and OpenCode widgets are hidden in Claude Code, agy, and Copilot. `doctor` lists the ones that are enabled in your config.
 
@@ -219,6 +232,12 @@ Other pi extensions set statuses with `ctx.ui.setStatus(key, text)`. For example
 
 ## Data in each tool
 
+**Codex CLI** supplies the model, provider, reasoning level, working directory, thread ID and name, and CLI version (`claude-version`). Git and runtime widgets refresh in the background.
+
+- Token widgets show session totals. Input includes cache reads and writes. `cache-hit-rate` uses session data even when `turn` is requested. Context widgets use the separate current context and the reported percentage when available.
+- `cost` shows the reported USD estimate or credits when available. `rate-limit` uses the account windows and their reset times. Missing totals, costs and quota windows stay hidden.
+- The snapshot lacks timestamps, per-model costs, message counts and tool statistics. Duration, session start, last activity, speed and breakdown widgets stay hidden.
+
 | Data                       | Claude Code, agy, and Copilot                                                                                       | pi                                                     | OpenCode                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
 | Token widgets              | Current context in Claude Code and agy. Session totals in Copilot (`total-tokens` includes cached tokens in all tools) | Session totals (`total-tokens` includes cached tokens) | Session totals. Reasoning tokens count as output             |
@@ -238,7 +257,7 @@ Notes:
 - **pi**: `pi:<color>` colors (for example `pi:dim`) use the pi theme. Lines that are too long are cut at the footer width.
 - **OpenCode**: the plugin replaces the `prompt.footer` slot and renders a live OpenCode status row above the statusline whenever the session is running (spinner + `esc interrupt`), in shell mode (`esc exit shell mode`), or has active subagents, background scripts, or shells (clicking opens the picker). Set `"showStatus": false` in plugin options to hide that row. Colors are changed to hex colors. The 16 base colors use a light or dark palette that follows the OpenCode theme, and text with the default color uses the theme text color.
   - **Known limitation:** replacing `prompt.footer` suppresses other OpenCode plugins attached to `prompt.footer.status` (for example, Atuin's status chip or `opencode.btw`) as well as internal-only prompt footer items (such as worktree creation progress and pending file badges). OpenCode's TUI slot API is write-only and does not expose other plugins' slot output or a vertical slot below `prompt.footer`. If you need those plugins visible, move the statusline above the prompt in `cli.json`: `"plugins": [{ "package": "<package folder>", "options": { "placement": "append", "target": "session.composer.top" } }]` (shows only inside a session, not on the home screen, and keeps `prompt.footer` intact).
-- **pi and OpenCode**: the config file is read again when it changes. Git runs in the background, so a slow repo does not slow the screen.
+- **pi, OpenCode and Codex CLI**: the config file is read again when it changes. Git runs in the background, so a slow repo does not slow the screen.
 
 ## Speed
 

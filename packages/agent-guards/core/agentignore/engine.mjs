@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import {
   AGENTIGNORE_FILE,
   agyHooksFile,
+  codexHooksFile,
   copilotHooksFile,
   copilotLauncherDir,
   globalFile,
@@ -360,6 +361,7 @@ function lockedTargets() {
     [copilotLauncherDir(), WRITE],
     [copilotHooksFile(), WRITE],
     [agyHooksFile(), WRITE],
+    [codexHooksFile(), WRITE],
   ];
 }
 

@@ -16,10 +16,11 @@ import {
   piSettingsFile,
   renderScript,
 } from "../core/paths.mjs";
+import { changeCodex } from "./codex.mjs";
 import { errorText, isRecord, readJson, writeJson } from "./files.mjs";
 import { init } from "./init.mjs";
 
-export const TOOLS = ["claude", "agy", "copilot", "pi", "opencode"];
+export const TOOLS = ["claude", "agy", "copilot", "pi", "opencode", "codex"];
 
 const PI_NPM_SOURCE = `npm:${PACKAGE_NAME}`;
 const PI_FOOTER_SOURCE = "npm:pi-footer";
@@ -319,6 +320,14 @@ function uninstallOpencode({ env }) {
 // ---------------------------------------------------------------------------
 
 const ACTIONS = {
+  codex: {
+    install: ({ env }) => {
+      const r = npxError("codex") ?? changeCodex("install", env);
+      if (r.status === "ok") r.message += configNote(env);
+      return r;
+    },
+    uninstall: ({ env }) => changeCodex("uninstall", env),
+  },
   claude: { install: (o) => installSettings("claude", o), uninstall: (o) => uninstallSettings("claude", o) },
   agy: { install: (o) => installSettings("agy", o), uninstall: (o) => uninstallSettings("agy", o) },
   copilot: { install: (o) => installSettings("copilot", o), uninstall: (o) => uninstallSettings("copilot", o) },

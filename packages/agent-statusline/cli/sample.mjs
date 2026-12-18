@@ -41,3 +41,39 @@ export function sampleInput(cwd = process.cwd(), now = Date.now()) {
     },
   };
 }
+
+// A Codex CLI StatuslineState for preview. Session input includes cached tokens.
+export function sampleCodexInput(cwd = process.cwd(), now = Date.now()) {
+  return {
+    app: { cli_version: "0.179.0", display_mode: "standard", ui_extensions_version: 1 },
+    config: { statusline_items: [] },
+    thread: {
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "sample thread",
+      agent: { state: "ready" },
+      workspace: { cwd },
+      model: { display_name: "gpt-5.5", provider: "openai", reasoning_level: "high" },
+      usage: {
+        context: { used_tokens: 45000, context_window_size: 200000, used_percentage: 22.5 },
+        total: {
+          total_input_tokens: 100000,
+          cache_read_input_tokens: 80000,
+          cache_write_input_tokens: 5000,
+          other_input_tokens: 15000,
+          output_tokens: 1200,
+        },
+        cost: { total_cost_usd: 0.4321 },
+      },
+    },
+    account: {
+      rate_limits: [
+        {
+          limit_id: "codex",
+          limit_name: null,
+          primary_limit: { used_percent: 42, window_minutes: 300, resets_at: Math.floor(now / 1000) + 7800 },
+          secondary_limit: { used_percent: 18, window_minutes: 10080, resets_at: Math.floor(now / 1000) + 259200 },
+        },
+      ],
+    },
+  };
+}

@@ -21,6 +21,7 @@ import {
   piPackageInstalled,
   PROJECT_HOOKS_FILE,
   readAgyHooks,
+  readCodexHooks,
   readOpencodeConfig,
 } from "./install.mjs";
 import {
@@ -126,6 +127,20 @@ function claudeState(cwd, warnings) {
   return `plugin installed, ${versionText(plugin.version)}`;
 }
 
+function codexState(warnings) {
+  const { file, root, complete, error } = readCodexHooks();
+  if (error) return `cannot check ${file}: ${error}`;
+  if (!root) return onPath("codex") ? `not in ${file}` : "codex CLI not found";
+  if (!complete || !fs.existsSync(path.join(root, "adapters/codex/agent-guards.mjs")) ||
+      !fs.existsSync(path.join(root, "bin/global-node.sh"))) {
+    warnings.push('Codex hooks are incomplete or point to a missing package. Run "agent-guards install codex"');
+    return `hooks in ${file} (broken)`;
+  }
+  const version = readVersion(root);
+  olderWarning(warnings, "The package of the Codex hooks", version, "agent-guards update codex");
+  return `hooks in ${file}, ${versionText(version)}. Verify trust in /hooks`;
+}
+
 function agyState(warnings) {
   const { file, config, error } = readAgyHooks();
   if (error) return `cannot check ${file}: ${error}`;
@@ -201,6 +216,7 @@ export function doctor({ cwd = process.cwd() } = {}) {
   lines.push("Tools");
   lines.push(`  claude: ${claudeState(cwd, warnings)}`);
   lines.push(`  copilot: ${copilotState(cwd, warnings)}`);
+  lines.push(`  codex: ${codexState(warnings)}`);
   lines.push(`  agy: ${agyState(warnings)}`);
   lines.push(`  opencode: ${opencodeState(warnings)}`);
   lines.push(`  pi: ${piState(warnings)}`);

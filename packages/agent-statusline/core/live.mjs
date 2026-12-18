@@ -1,4 +1,4 @@
-// The statusline in a long-running tool process (pi, OpenCode).
+// The statusline in a long-running tool process (pi, OpenCode, Codex CLI).
 // The tool asks for lines on each screen update, so a render must be fast and must not wait.
 // Thus the config is read again only when its file changes, and git runs in the background.
 import * as fs from "node:fs";
@@ -120,7 +120,7 @@ export function createLiveStatusline({
      * The lines for `data`. Never throws.
      * Options: `width`, `themeFg` (pi theme colors), and `colorLevel` (default: the config value).
      */
-    render(data, { width, themeFg, colorLevel, now = Date.now() } = {}) {
+    render(data, { width, themeFg, colorLevel, flexSeparator, now = Date.now() } = {}) {
       try {
         const cfg = currentConfig(now);
         if (!cfg.enabled) return [];
@@ -130,7 +130,7 @@ export function createLiveStatusline({
           runtime: runtimeFor(data.cwd, runtimeNeed(cfg), now),
         };
         const level = colorLevel ?? (env.NO_COLOR ? "none" : cfg.terminal.colorLevel);
-        return renderLines(cfg, withGit, { width, colorLevel: level, themeFg });
+        return renderLines(cfg, withGit, { width, colorLevel: level, themeFg, flexSeparator });
       } catch {
         return ["agent-statusline: error"];
       }

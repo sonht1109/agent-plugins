@@ -1,7 +1,7 @@
 {
   "name": "@sonht1109/agent-statusline",
   "version": "0.7.2",
-  "description": "A multi-line statusline for Claude Code, agy, GitHub Copilot CLI, pi, and OpenCode, with widgets and presets based on pi-footer.",
+  "description": "A multi-line statusline for Claude Code, Codex CLI, agy, GitHub Copilot CLI, pi, and OpenCode, with widgets and presets based on pi-footer.",
   "type": "module",
   "license": "MIT",
   "author": "sonht1109",
@@ -14,6 +14,7 @@
   "bugs": "https://github.com/sonht1109/agent-plugins/issues",
   "keywords": [
     "claude-code",
+    "codex-cli",
     "antigravity",
     "agy",
     "copilot",

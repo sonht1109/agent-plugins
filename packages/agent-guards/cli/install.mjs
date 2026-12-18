@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   agyConfigDir,
   agyHooksFile,
+  codexHooksFile,
   copilotHome,
   copilotHooksFile,
   copilotLauncherDir,
@@ -15,7 +16,7 @@ import {
   packageRoot,
 } from "../core/paths.mjs";
 
-export const TOOLS = ["claude", "copilot", "agy", "opencode", "pi"];
+export const TOOLS = ["claude", "copilot", "agy", "opencode", "pi", "codex"];
 export const MARKETPLACE = "agent-plugins";
 export const MARKETPLACE_SOURCE = "sonht1109/agent-plugins";
 export const CLAUDE_PLUGIN = `agent-guards@${MARKETPLACE}`;
@@ -233,7 +234,10 @@ export function agyHookRoot(command) {
 
 /** Reads the agy user hooks.json. A file that does not parse is not edited. */
 export function readAgyHooks() {
-  const file = agyHooksFile();
+  return readHooksFile(agyHooksFile());
+}
+
+function readHooksFile(file) {
   let text;
   try {
     text = fs.readFileSync(file, "utf8");
@@ -289,6 +293,72 @@ function uninstallAgy() {
     return result("agy", "failed", `${err.code ?? "ERROR"}: cannot change ${err.path ?? file}`);
   }
   return result("agy", "ok", `removed the "${AGY_HOOK_NAME}" hook from ${file}`);
+}
+
+// Codex CLI shares hooks.json with other tools. Identify individual commands,
+// including ones in a group the user has extended with their own handlers.
+const CODEX_EVENTS = ["SessionStart", "PreToolUse", "PostToolUse"];
+
+function codexCommand(root) {
+  return `sh ${shellPath(path.join(root, "bin/global-node.sh"))} node ${shellPath(path.join(root, "adapters/codex/agent-guards.mjs"))}`;
+}
+
+function codexHookRoot(handler) {
+  if (handler?.type !== "command" || typeof handler.command !== "string") return "";
+  const match = /^sh "(.+)\/bin\/global-node\.sh" node "/.exec(handler.command);
+  if (!match) return "";
+  const root = match[1].replace(/^\$HOME(?=\/)/, os.homedir()).replace(/\\(["\\$`])/g, "$1");
+  return handler.command === codexCommand(root) ? root : "";
+}
+
+export function readCodexHooks() {
+  const { file, config, error } = readHooksFile(codexHooksFile());
+  if (error) return { file, error };
+  const hooks = config?.hooks;
+  if (hooks !== undefined && (!hooks || typeof hooks !== "object" || Array.isArray(hooks)))
+    return { file, error: "hooks must be an object" };
+  const roots = [];
+  for (const event of CODEX_EVENTS) {
+    const groups = hooks?.[event];
+    if (groups === undefined) continue;
+    if (!Array.isArray(groups) || groups.some((group) => !Array.isArray(group?.hooks)))
+      return { file, error: `invalid ${event} hook groups` };
+    roots.push(groups.flatMap((group) => group.hooks.map(codexHookRoot)).find(Boolean));
+  }
+  const root = roots.find(Boolean);
+  return { file, config, root, complete: Boolean(root) && roots.length === CODEX_EVENTS.length && roots.every((r) => r === root) };
+}
+
+function changeCodex(installing) {
+  const { file, config, root, error } = readCodexHooks();
+  if (error) return result("codex", "failed", `cannot edit ${file}: ${error}`);
+  if (installing) {
+    if (!onPath("codex") && !fs.existsSync(path.dirname(file)))
+      return result("codex", "skipped", "codex CLI not found");
+    if (isNpxPath(packageRoot()))
+      return result("codex", "failed", `cannot install hooks from an npx cache. Run "npm i -g ${PACKAGE_NAME}" first`);
+  } else if (!root) return result("codex", "ok", "not installed");
+
+  const next = config ?? {};
+  const hooks = (next.hooks ??= {});
+  for (const event of CODEX_EVENTS) {
+    const groups = [];
+    for (const group of hooks[event] ?? []) {
+      const kept = group.hooks.filter((handler) => !codexHookRoot(handler));
+      if (kept.length === group.hooks.length) groups.push(group);
+      else if (kept.length) groups.push({ ...group, hooks: kept });
+    }
+    if (installing) {
+      groups.push({ hooks: [{ type: "command", command: codexCommand(packageRoot()), timeout: 10 }] });
+    }
+    if (groups.length) hooks[event] = groups;
+    else delete hooks[event];
+  }
+  if (Object.keys(hooks).length || Object.keys(next).length > 1) writeFileIfChanged(file, `${JSON.stringify(next, null, 2)}\n`);
+  else fs.rmSync(file);
+  return result("codex", "ok", installing
+    ? `wrote ${file}. Review and trust the three hooks in Codex /hooks`
+    : `removed agent-guards from ${file}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -441,6 +511,7 @@ function uninstallPi() {
 const ACTIONS = {
   install: {
     claude: installClaude,
+    codex: () => changeCodex(true),
     copilot: installCopilot,
     agy: installAgy,
     opencode: installOpencode,
@@ -448,6 +519,7 @@ const ACTIONS = {
   },
   uninstall: {
     claude: uninstallClaude,
+    codex: () => changeCodex(false),
     copilot: uninstallCopilot,
     agy: uninstallAgy,
     opencode: uninstallOpencode,

@@ -12,7 +12,7 @@ const USAGE = `Usage:
   agent-statusline install   <${TOOLS.join("|")}|all> [--force]
   agent-statusline uninstall <${TOOLS.join("|")}|all>
   agent-statusline update    [${TOOLS.join("|")}|all] [--skip-global]
-  agent-statusline preview [--input <file.json>]
+  agent-statusline preview [codex] [--input <file.json>]
   agent-statusline config
   agent-statusline doctor
   agent-statusline --version
@@ -20,6 +20,7 @@ const USAGE = `Usage:
 init      Create the config file from a preset (default: default).
 install   Add the statusline to a tool:
             claude    statusLine in ~/.claude/settings.json
+            codex     an MCP footer provider (select Agent Statusline in /statusline)
             agy       statusLine in ~/.gemini/antigravity-cli/settings.json
             copilot   statusLine in ~/.copilot/settings.json (GitHub Copilot CLI)
             pi        a pi package (it replaces the pi footer)
@@ -104,7 +105,15 @@ async function main(argv) {
 
   if (cmd === "preview") {
     const width = process.stdout.columns;
-    const r = await runPreview({ inputFile: typeof flags.input === "string" ? flags.input : undefined, width });
+    if (target && target !== "codex") {
+      console.error(USAGE);
+      return 1;
+    }
+    const r = await runPreview({
+      source: target,
+      inputFile: typeof flags.input === "string" ? flags.input : undefined,
+      width,
+    });
     if (r.error) console.error(r.error);
     else console.log(r.text);
     return r.code;

@@ -36,7 +36,10 @@ function tokenWidget(type, icon, fg, pick) {
     properties: [tokenFormatProperty],
     icon,
     defaultStyle: { fg, bg: "default", bold: false },
-    render: (d, o, put) => put(formatTokenCount(pick(d.tokens), o.tokenFormatStyle)),
+    render: (d, o, put) => {
+      const count = pick(d.tokens);
+      return Number.isFinite(count) ? put(formatTokenCount(count, o.tokenFormatStyle)) : undefined;
+    },
   };
 }
 
@@ -46,6 +49,7 @@ function cacheHitRate(d, source) {
   if (typeof fromSource === "number" && Number.isFinite(fromSource)) return fromSource;
   const { freshInput, cacheRead, cacheWrite } = d.tokens;
   const prompt = freshInput + cacheRead + cacheWrite;
+  if (!Number.isFinite(prompt)) return undefined;
   return prompt > 0 ? (cacheRead / prompt) * 100 : 0;
 }
 
@@ -102,8 +106,8 @@ export const tokenWidgets = [
     icon: "\u{f140b}",
     defaultStyle: { fg: "green", bg: "default", bold: false },
     render: (d, o, put) => {
-      // GitHub Copilot has no USD cost. It counts AI credits.
-      if (d.costUsd === undefined && d.aiCredits !== undefined) return put(`${d.aiCredits.toFixed(2)} AIC`);
+      if (d.costUsd === undefined && d.aiCredits !== undefined)
+        return put(`${d.aiCredits.toFixed(2)} ${d.creditUnit ?? "credits"}`);
       if (d.costUsd === undefined) return undefined;
       const usd = d.costUsd;
       const cost = o.costFormatStyle === "compact" ? `$${usd.toFixed(3)}` : `$${usd.toFixed(usd < 1 ? 4 : 2)}`;
@@ -121,7 +125,7 @@ export const tokenWidgets = [
     defaultStyle: { fg: "cyan", bg: "default", bold: false },
     render: (d, o, put) => {
       const rate = cacheHitRate(d, o.cacheHitSource);
-      if (rate === 0 && o.hideWhenZero) return undefined;
+      if (rate === undefined || (rate === 0 && o.hideWhenZero)) return undefined;
       return put(`${rate.toFixed(o.style === "compact" ? 0 : 1)}%`);
     },
   },
@@ -136,9 +140,11 @@ export const tokenWidgets = [
     properties: [tokenFormatProperty],
     icon: "\u{f04f9}",
     defaultStyle: { fg: "cyan", bg: "default", bold: false },
-    render: (d, o, put) =>
-      put(
+    render: (d, o, put) => {
+      if (!Number.isFinite(d.tokens.input) || !Number.isFinite(d.tokens.output)) return undefined;
+      return put(
         `↑${formatTokenCount(d.tokens.input, o.tokenFormatStyle)} ↓${formatTokenCount(d.tokens.output, o.tokenFormatStyle)}`,
-      ),
+      );
+    },
   },
 ];

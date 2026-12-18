@@ -14,6 +14,8 @@ const USAGE = `Usage:
   agent-guards doctor
   agent-guards --version
 
+After installing codex, review and trust the three hooks in /hooks.
+
 --project is only for copilot: it writes .github/hooks/agent-guards.json in the
 current folder (for VS Code).
 

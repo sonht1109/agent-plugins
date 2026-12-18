@@ -20,6 +20,7 @@ import {
   piSettingsFile,
   pluginName,
   readAgyHooks,
+  readCodexHooks,
   readOpencodeConfig,
   run,
   TOOLS,
@@ -233,7 +234,14 @@ function updatePi(target) {
   return behindNote(versionChange("pi", before, after, "pi"), after, target);
 }
 
+function updateCodex() {
+  const { file, root, error } = readCodexHooks();
+  if (error) return result("codex", "skipped", `cannot check ${file}: ${error}`);
+  return refreshHooks("codex", Boolean(root), root);
+}
+
 const STEPS = {
+  codex: updateCodex,
   claude: updateClaude,
   copilot: updateCopilot,
   agy: updateAgy,

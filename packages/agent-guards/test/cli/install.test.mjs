@@ -14,7 +14,7 @@ afterEach(() => box?.cleanup());
 
 /** A sandbox where every tool is installed. */
 function fullSandbox() {
-  box = sandbox(["claude", "pi", "opencode", "npm"]);
+  box = sandbox(["codex", "claude", "pi", "opencode", "npm"]);
   fs.mkdirSync(path.join(box.home, ".copilot"));
   fs.mkdirSync(path.join(box.home, ".config", "opencode"), { recursive: true });
   fs.mkdirSync(path.join(box.home, ".gemini", "config"), { recursive: true });
@@ -85,14 +85,14 @@ describe("install", () => {
     box = sandbox();
     const r = box.run(["install", "all"]);
     assert.equal(r.status, 0, r.stderr);
-    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
+    for (const tool of ["claude", "codex", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(r.results[tool]?.status, "skipped", `${tool}: ${r.stdout}`);
     }
     // Without npm, update fails the global step and still checks each tool.
     const update = box.run(["update"]);
     assert.equal(update.status, 1, update.stdout);
     assert.match(update.results.npm.message, /npm not found/);
-    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
+    for (const tool of ["claude", "codex", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(update.results[tool]?.status, "skipped", `${tool}: ${update.stdout}`);
     }
     assert.deepEqual(fs.readdirSync(box.home), []);
@@ -102,7 +102,7 @@ describe("install", () => {
     fullSandbox();
     const first = box.run(["install", "all"]);
     assert.equal(first.status, 0, first.stdout + first.stderr);
-    for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
+    for (const tool of ["claude", "codex", "copilot", "agy", "opencode", "pi"]) {
       assert.equal(first.results[tool]?.status, "ok", `${tool}: ${first.stdout}`);
     }
     const files = snapshot(box.home);
@@ -159,7 +159,7 @@ describe("install", () => {
     assert.equal(r.status, 1);
     assert.equal(r.results.claude.status, "failed");
     assert.match(r.results.claude.message, /stub failure/);
-    for (const tool of ["copilot", "agy", "opencode", "pi"]) assert.equal(r.results[tool].status, "ok");
+    for (const tool of ["codex", "copilot", "agy", "opencode", "pi"]) assert.equal(r.results[tool].status, "ok");
 
     // The marketplace was added. A second run adds only the plugin.
     const retry = box.run(["install", "claude"]);
@@ -269,7 +269,7 @@ describe("uninstall", () => {
     for (let i = 0; i < 2; i++) {
       const r = box.run(["uninstall", "all"]);
       assert.equal(r.status, 0, r.stdout);
-      for (const tool of ["claude", "copilot", "agy", "opencode", "pi"]) {
+      for (const tool of ["claude", "codex", "copilot", "agy", "opencode", "pi"]) {
         assert.equal(r.results[tool].status, "ok", `${tool}: ${r.stdout}`);
         if (i === 1) assert.match(r.results[tool].message, /not installed/);
       }
@@ -303,7 +303,7 @@ describe("update", () => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.results.npm.message, new RegExp(`^installed ${VERSION}\\. This CLI runs from `));
     assert.equal(r.results.claude.message, `updated 0.0.1 -> ${VERSION}. Restart Claude Code`);
-    for (const tool of ["copilot", "agy"]) assert.equal(r.results[tool].message, `the hooks use ${ROOT} (${VERSION})`);
+    for (const tool of ["codex", "copilot", "agy"]) assert.equal(r.results[tool].message, `the hooks use ${ROOT} (${VERSION})`);
     assert.equal(r.results.opencode.message, `updated 0.0.1 -> ${VERSION}. Restart OpenCode`);
     assert.equal(r.results.pi.message, `updated 0.0.1 -> ${VERSION}. Restart pi`);
     const calls = box.calls().filter((c) => !/ list|^npm root/.test(c));
@@ -337,7 +337,7 @@ describe("update", () => {
       assert.equal(r.status, status === "failed" ? 1 : 0, `${fail}: ${r.stdout}`);
       assert.equal(r.results[tool].status, status, `${fail}: ${r.stdout}`);
       assert.match(r.results[tool].message, message);
-      for (const other of ["npm", "claude", "copilot", "agy", "opencode", "pi"].filter((t) => t !== tool))
+      for (const other of ["npm", "claude", "codex", "copilot", "agy", "opencode", "pi"].filter((t) => t !== tool))
         assert.equal(r.results[other].status, "ok", `${fail}, ${other}: ${r.stdout}`);
       if (tool === "opencode") assert.equal(fs.existsSync(opencodeCache()), false);
       box.cleanup();
@@ -370,4 +370,48 @@ describe("update", () => {
     assert.match(lines[1], /^claude +ok +updated 0\.0\.1 -> .*older than agent-guards 9\.9\.9/);
     assert.equal(box.calls().filter((c) => c.startsWith("claude plugin update")).length, 1);
   });
+});
+
+test("Codex preserves unrelated hooks and settings, handles CODEX_HOME and repairs a partial install", () => {
+  box = sandbox(["codex"]);
+  const dir = path.join(box.home, "custom codex");
+  fs.mkdirSync(dir);
+  const file = path.join(dir, "hooks.json");
+  const run = (...args) => box.run(args, { env: { CODEX_HOME: dir } });
+  const other = { type: "command", command: "my-hook" };
+  const original = { description: "user hooks", hooks: { PreToolUse: [{ matcher: "Bash", hooks: [other] }] } };
+  fs.writeFileSync(file, JSON.stringify(original));
+  assert.match(run("install", "codex").stdout, /\/hooks/);
+  const { hooks } = readJson(file);
+  assert.equal(hooks.PreToolUse.length, 2);
+  const command = hooks.SessionStart[0].hooks[0].command;
+  const result = spawnSync("sh", ["-c", command], {
+    input: JSON.stringify({ hook_event_name: "SessionStart" }),
+    env: { ...box.env, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.additionalContext, MASKED_SECRETS_RULE);
+  assert.match(run("doctor").stdout, /codex: hooks in .*custom codex.*Verify trust/);
+  delete hooks.SessionStart;
+  fs.writeFileSync(file, JSON.stringify({ ...original, hooks }));
+  assert.match(run("doctor").stdout, /Codex hooks are incomplete/);
+  assert.equal(run("update", "codex", "--skip-global").status, 0);
+  assert.ok(readJson(file).hooks.SessionStart);
+  assert.equal(run("uninstall", "codex").status, 0);
+  assert.deepEqual(readJson(file), original);
+});
+
+test("Codex leaves malformed shared hooks files untouched", () => {
+  box = sandbox(["codex"]);
+  const dir = path.join(box.home, ".codex");
+  fs.mkdirSync(dir);
+  const file = path.join(dir, "hooks.json");
+  for (const text of ["bad json", "[]", '{"hooks":null}', '{"hooks":{"PreToolUse":[{}]}}']) {
+    fs.writeFileSync(file, text);
+    for (const cmd of ["install", "uninstall"]) {
+      assert.equal(box.run([cmd, "codex"]).status, 1);
+      assert.equal(fs.readFileSync(file, "utf8"), text);
+    }
+  }
 });

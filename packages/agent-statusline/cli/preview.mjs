@@ -6,13 +6,13 @@ import { cacheDir } from "../core/paths.mjs";
 import { renderLines } from "../core/render.mjs";
 import { detectRuntime } from "../core/runtime.mjs";
 import { statusline } from "../core/statusline.mjs";
-import { sampleInput } from "./sample.mjs";
+import { sampleCodexInput, sampleInput } from "./sample.mjs";
 
 /**
  * The `preview` command. Renders the config file with sample input, or with the JSON in `inputFile`.
  * Returns `{ code, text }` or `{ code, error }`.
  */
-export async function runPreview({ inputFile, width, env = process.env } = {}) {
+export async function runPreview({ inputFile, source = "claude", width, env = process.env } = {}) {
   let text;
   if (inputFile) {
     try {
@@ -21,11 +21,11 @@ export async function runPreview({ inputFile, width, env = process.env } = {}) {
       return { code: 1, error: `cannot read ${inputFile}: ${err.code ?? err.message}` };
     }
   } else {
-    text = JSON.stringify(sampleInput());
+    text = JSON.stringify(source === "codex" ? sampleCodexInput() : sampleInput());
   }
   // Without a width, statusline() finds the width itself.
   const options = width ? { width, env } : { env };
-  return { code: 0, text: await statusline(text, options) };
+  return { code: 0, text: await statusline(text, { ...options, source }) };
 }
 
 // Sample values for the widgets that only pi and OpenCode have data for.

@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-statusline` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Codex CLI support through a local MCP status line provider. Select **Agent Statusline** in `/statusline` after installation.
+
 ## [0.7.2] - 2026-12-15
 
 ### Fixed
