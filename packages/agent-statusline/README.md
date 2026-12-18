@@ -106,7 +106,7 @@ The installer uses the [Codex MCP CLI](https://developers.openai.com/codex/mcp/)
 
 The provider reads the displayed thread's snapshot on each refresh. It uses the shared config, including colors and multiple lines. Codex positions flexible gaps with native spacers, so `terminal.widthMode` has no effect. Test the config with `agent-statusline preview codex` or supply a snapshot with `--input <file.json>`.
 
-Use full-screen mode for multi-line presets. In Codex CLI 0.179.0, `--no-alt-screen` shows only the first row and an ellipsis. Choose a single-line preset such as `compact` if you use that flag.
+Use full-screen mode for multi-line presets. Codex CLI 0.179.0 showed up to three rows in our full-screen tests. With this version, `--no-alt-screen` shows only the first row and an ellipsis. Choose a single-line preset such as `compact` if you use that flag.
 
 ## Update
 
