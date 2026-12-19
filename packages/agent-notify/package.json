@@ -1,0 +1,27 @@
+{
+  "name": "@sonht1109/agent-notify",
+  "version": "0.1.0",
+  "description": "Telegram notifications for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Pi and OpenCode.",
+  "type": "module",
+  "license": "MIT",
+  "author": "sonht1109",
+  "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-notify#readme",
+  "bugs": "https://github.com/sonht1109/agent-plugins/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sonht1109/agent-plugins.git",
+    "directory": "packages/agent-notify"
+  },
+  "keywords": ["telegram", "claude-code", "codex-cli", "agy", "copilot", "pi-package", "opencode-plugin"],
+  "bin": { "agent-notify": "bin/agent-notify.mjs" },
+  "exports": {
+    ".": "./adapters/opencode.js",
+    "./pi": "./adapters/pi.js",
+    "./package.json": "./package.json"
+  },
+  "pi": { "extensions": ["./adapters/pi.js"] },
+  "files": ["adapters", "bin", "cli", "core", "examples", "CHANGELOG.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "publishConfig": { "access": "public" }
+}

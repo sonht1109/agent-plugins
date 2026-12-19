@@ -5,11 +5,12 @@ Plugins and guards for coding agents. Each folder in `packages/` is one npm pack
 | Package                                       | npm                           | What it does                                                                                                                                             |
 | --------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [agent-guards](packages/agent-guards)         | `@sonht1109/agent-guards`     | `agentignore` blocks agent access to protected files. `secretmask` hides secrets from the model. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi. |
+| [agent-notify](packages/agent-notify)         | `@sonht1109/agent-notify`     | Telegram alerts for finished replies, permissions, questions and failures across all six agents. |
 | [agent-statusline](packages/agent-statusline) | `@sonht1109/agent-statusline` | A multi-line statusline for Claude Code, Codex CLI, agy, GitHub Copilot, pi, and OpenCode, with widgets and presets based on pi-footer.                             |
 
 ## Codex CLI
 
-With both packages installed, run `agent-statusline install codex` and `agent-guards install codex`. Start a new Codex conversation. Select **Agent Statusline** in `/statusline` and review and trust the three guard hooks in `/hooks`.
+Install the packages you want with `agent-statusline install codex`, `agent-guards install codex` or `agent-notify install codex`. Start a new Codex conversation. Select **Agent Statusline** in `/statusline` and review the installed hooks in `/hooks`. For Telegram credentials and event selection, see the [notifier setup guide](packages/agent-notify).
 
 ## Claude Code marketplace
 

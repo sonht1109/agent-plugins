@@ -1,0 +1,7 @@
+{
+  "botToken": "${TELEGRAM_BOT_TOKEN}",
+  "chatId": "${TELEGRAM_CHAT_ID}",
+  "channelId": "${TELEGRAM_CHANNEL_ID}",
+  "enabled": true,
+  "events": ["finish", "permission", "question", "failed"]
+}
