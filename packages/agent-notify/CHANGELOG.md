@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1] - 2026-12-19
+
+### Fixed
+
+- Read Copilot autopilot `session.task_complete` summaries alongside `assistant.message` content on `agentStop`, and ignore subagent `agentStop` and `errorOccurred` events.
+- Parse Copilot interactive `ask_user` forms (`message` and `requestedSchema.properties` with `enum`, `oneOf`, `anyOf`, multi-select `items`, and `boolean` fields) in addition to legacy `{ question, choices }`.
+- Match Copilot `permission_prompt` notifications sent with camelCase `notificationType` as well as `notification_type`.
+- Read Antigravity CLI `transcript_full.jsonl` as well as `transcript.jsonl`, and skip empty tool-call `PLANNER_RESPONSE` entries.
+- Retry transcript reads in the detached delivery worker when Copilot or Antigravity flushes the final reply just after the stop hook starts, and read up to the last 1 MiB cleanly without failing on partial leading lines.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

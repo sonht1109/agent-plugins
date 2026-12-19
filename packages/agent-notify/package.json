@@ -1,6 +1,6 @@
 {
   "name": "@sonht1109/agent-notify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Telegram notifications for Claude Code, Codex CLI, Antigravity CLI, GitHub Copilot CLI, Pi and OpenCode.",
   "type": "module",
   "license": "MIT",
