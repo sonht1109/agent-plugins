@@ -61,7 +61,7 @@ Codex can emit `PermissionRequest` before automatic review. The notifier looks f
 
 When upgrading an existing installation, rerun `agent-notify install claude` to switch to waiting-prompt notifications and `agent-notify install agy` to remove the old command matcher.
 
-Only events exposed by the installed agent can trigger an alert. Questions written in an ordinary reply arrive as part of the reply. Copilot and Antigravity omit the reply from their stop payloads. Their adapters look for the final answer in the last 256 KiB of the supplied local transcript. When no answer is available, the alert contains only the completion heading.
+Only events exposed by the installed agent can trigger an alert. Questions written in an ordinary reply arrive as part of the reply. Copilot and Antigravity omit the reply from their stop payloads. Their adapters look for the final answer in the last 1 MiB of the supplied local transcript. When no answer is available, the alert contains only the completion heading.
 
 Delivery uses [Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage) with native text formatting and link previews disabled. Alerts highlight the event and question prompts in bold, list choices as bullets and show the absolute folder path in a blockquote. Replies support Markdown headings, bold text, inline code and fenced code blocks. Error traces appear in code blocks.
 

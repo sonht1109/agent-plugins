@@ -1,5 +1,5 @@
 import { list, notification, question, text } from "../core/events.mjs";
-import { codexNeedsUser, lastReply } from "./transcript.mjs";
+import { agyReply, codexNeedsUser, copilotReply } from "./transcript.mjs";
 
 const codexQuestions = ["request_user_input", "request_user_input_async", "AskUserQuestion"];
 const claudeQuestions = ["AskUserQuestion"];
@@ -58,27 +58,68 @@ function codex(event, data) {
   return toolHook("Codex", event, data, codexQuestions);
 }
 
+function parseObject(value) {
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { return; }
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) return value;
+}
+
+function choiceLabel(item) {
+  if (item && typeof item === "object") {
+    const label = item.title ?? item.label ?? item.const;
+    return label === null || label === undefined ? "" : String(label);
+  }
+  return item === null || item === undefined ? "" : String(item);
+}
+
+function schemaChoices(field) {
+  const source = field?.oneOf ?? field?.anyOf ?? field?.enum ??
+    field?.items?.oneOf ?? field?.items?.anyOf ?? field?.items?.enum;
+  if (Array.isArray(source)) {
+    const names = Array.isArray(field?.enumNames) ? field.enumNames :
+      Array.isArray(field?.items?.enumNames) ? field.items.enumNames : null;
+    return source.map((item, i) => text(names?.[i]) || choiceLabel(item));
+  }
+  return field?.type === "boolean" ? ["Yes", "No"] : [];
+}
+
+function copilotAsk(raw) {
+  const args = parseObject(raw);
+  if (!args) return {};
+  const prompts = [];
+  if (text(args.question)) prompts.push(question(args.question, args.choices));
+  const properties = parseObject(args.requestedSchema?.properties);
+  if (properties) {
+    for (const [key, field] of Object.entries(properties)) {
+      const schema = parseObject(field);
+      if (!schema) continue;
+      const title = text(schema.title);
+      const description = text(schema.description);
+      const prompt = title && description && title !== description ? `${title} — ${description}` :
+        title || description || key;
+      prompts.push(question(prompt, schemaChoices(schema)));
+    }
+  }
+  return { message: text(args.message), questions: prompts };
+}
+
 function copilot(event, data) {
+  const subagent = Boolean(data.agentId || data.parentAgentId || data.agent_id || data.parent_agent_id);
   const context = { cwd: data.cwd, sessionId: data.sessionId };
   const make = (kind, details) => notification("Copilot", kind, { ...context, ...details });
-  if (event === "agentStop" && data.stopReason === "end_turn") {
-    const message = lastReply(data.transcriptPath, "events.jsonl", (row) => {
-      if (row.agentId) return;
-      if (row.type === "assistant.message") return row.data?.content ?? "";
-      if (row.type === "user.message" || row.type === "assistant.turn_start") return "";
-    });
-    return make("finish", { message });
+  if (event === "agentStop" && data.stopReason === "end_turn" && !subagent) {
+    return make("finish", { message: copilotReply(data.transcriptPath) });
   }
-  if (event === "errorOccurred" && !data.recoverable && data.error && data.error.name !== "AbortError") {
+  if (event === "errorOccurred" && !subagent && !data.recoverable && data.error && data.error.name !== "AbortError") {
     return make("failed", { message: data.error.message });
   }
   // permissionRequest fires even for auto-approved calls. Only notify on the actual prompt.
-  if (event === "notification" && data.notification_type === "permission_prompt") {
+  if (event === "notification" && (data.notificationType ?? data.notification_type) === "permission_prompt") {
     return make("permission", { message: data.message });
   }
   if (event === "preToolUse" && data.toolName === "ask_user") {
-    const args = typeof data.toolArgs === "string" ? JSON.parse(data.toolArgs) : data.toolArgs;
-    return make("question", { questions: [question(args?.question, args?.choices)] });
+    return make("question", { requestId: data.toolCallId, ...copilotAsk(data.toolArgs) });
   }
 }
 
@@ -95,11 +136,7 @@ function agy(event, data) {
     return make("failed", { message: text(data.error) || reason });
   }
   if (data.fullyIdle === false || !["NO_TOOL_CALL", "TERMINAL_STEP_TYPE", "INJECTED_RESPONSE"].includes(reason)) return;
-  const message = lastReply(data.transcriptPath, "transcript.jsonl", (row) => {
-    if (row.type === "PLANNER_RESPONSE") return row.content ?? "";
-    if (row.type === "USER_INPUT") return "";
-  });
-  return make("finish", { message });
+  return make("finish", { message: agyReply(data.transcriptPath) });
 }
 
 const adapters = { claude, codex, copilot, agy };

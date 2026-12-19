@@ -103,17 +103,69 @@ test("Copilot asks, prompts, failures and the last main assistant message", () =
   for (const toolArgs of [args, JSON.stringify(args)]) {
     checkQuestion(copilot("preToolUse", { toolName: "ask_user", toolArgs }));
   }
+  const form = {
+    message: "Pick options",
+    requestedSchema: {
+      properties: {
+        color: { type: "string", title: "Color", enum: ["Red", "Blue"] },
+        mode: { type: "string", title: "Mode", oneOf: [{ const: "fast", title: "Fast" }, { const: "safe", title: "Safe" }] },
+        targets: { type: "array", title: "Targets", items: { anyOf: [{ const: "web", title: "Web" }, { const: "ios", title: "iOS" }] } },
+        ok: { type: "boolean", title: "Continue?" },
+        note: { type: "string", title: "Note", description: "Optional" },
+      },
+    },
+  };
+  const asked = copilot("preToolUse", { toolName: "ask_user", toolArgs: JSON.stringify(form) });
+  assert.equal(asked.kind, "question");
+  assert.equal(asked.message, "Pick options");
+  assert.deepEqual(asked.questions, [
+    { prompt: "Color", choices: ["Red", "Blue"] },
+    { prompt: "Mode", choices: ["Fast", "Safe"] },
+    { prompt: "Targets", choices: ["Web", "iOS"] },
+    { prompt: "Continue?", choices: ["Yes", "No"] },
+    { prompt: "Note — Optional", choices: [] },
+  ]);
+  assert.equal(copilot("preToolUse", { toolName: "ask_user", toolArgs: "{bad" }).kind, "question");
+  assert.equal(copilot("notification", { notificationType: "agent_idle" }), undefined);
   assert.equal(copilot("notification", { notification_type: "agent_idle" }), undefined);
   assert.equal(copilot("permissionRequest", { toolName: "bash" }), undefined);
+  assert.equal(copilot("notification", { notificationType: "permission_prompt", message: "Run cmd" }).message, "Run cmd");
   assert.equal(copilot("notification", { notification_type: "permission_prompt" }).kind, "permission");
   const error = { message: "failure" };
   assert.equal(copilot("errorOccurred", { error, recoverable: true }), undefined);
+  assert.equal(copilot("errorOccurred", { error, recoverable: false, agentId: "sub" }), undefined);
   assert.equal(copilot("errorOccurred", { error, recoverable: false }).kind, "failed");
   const stop = { stopReason: "end_turn", transcriptPath: join(dir, "events.jsonl") };
   const row = { type: "assistant.message", data: { content: "OK", reasoningText: "private" } };
   writeFileSync(stop.transcriptPath, [row, { ...row, agentId: "sub", data: { content: "child" } }]
     .map((item) => JSON.stringify(item)).join("\n"));
   assert.equal(copilot("agentStop", stop).message, "OK");
+  assert.equal(copilot("agentStop", { ...stop, agentId: "sub", parentAgentId: "main" }), undefined);
+  writeFileSync(stop.transcriptPath, [
+    { type: "assistant.turn_start" },
+    { type: "assistant.message", data: { content: "Earlier" } },
+    { type: "assistant.turn_start" },
+    { type: "assistant.message", data: { content: "" } },
+    { type: "session.task_complete", data: { summary: "Done in autopilot" } },
+  ].map((item) => JSON.stringify(item)).join("\n"));
+  assert.equal(copilot("agentStop", stop).message, "Done in autopilot");
+  writeFileSync(stop.transcriptPath, [
+    { type: "assistant.turn_start" },
+    { type: "assistant.message", data: { content: "Short note" } },
+    { type: "session.task_complete", data: { summary: "Full summary" } },
+  ].map((item) => JSON.stringify(item)).join("\n"));
+  assert.equal(copilot("agentStop", stop).message, "Short note\n\nFull summary");
+  writeFileSync(stop.transcriptPath, [
+    { type: "assistant.turn_start" },
+    { type: "assistant.message", data: { content: "Same" } },
+    { type: "session.task_complete", data: { summary: "Same" } },
+  ].map((item) => JSON.stringify(item)).join("\n"));
+  assert.equal(copilot("agentStop", stop).message, "Same");
+  writeFileSync(stop.transcriptPath, [
+    { type: "assistant.turn_start" },
+    { type: "assistant.message", data: { content: "", toolRequests: [{ name: "task_complete", arguments: { summary: "Tool summary" } }] } },
+  ].map((item) => JSON.stringify(item)).join("\n"));
+  assert.equal(copilot("agentStop", stop).message, "Tool summary");
   writeFileSync(stop.transcriptPath, JSON.stringify(row) + '\n{"type":"user.message"}');
   assert.equal(copilot("agentStop", stop).message, "");
   assert.equal(copilot("agentStop", { stopReason: "quit" }), undefined);
@@ -129,9 +181,15 @@ test("agy handles idle top-level stops and errors but never infers a prompt from
   assert.equal(stop("NO_TOOL_CALL", { fullyIdle: false }), undefined);
   assert.equal(stop("NO_TOOL_CALL", { rootConversationId: "root", conversationId: "sub" }), undefined);
   assert.equal(stop("ERROR", { error: "failed" }).kind, "failed");
+  for (const name of ["transcript.jsonl", "transcript_full.jsonl"]) {
+    const transcriptPath = join(dir, name);
+    writeFileSync(transcriptPath, [
+      JSON.stringify({ type: "PLANNER_RESPONSE", content: "OK", thinking: "private" }),
+      JSON.stringify({ type: "PLANNER_RESPONSE", tool_calls: [{ name: "run_command" }] }),
+    ].join("\n"));
+    assert.equal(stop("NO_TOOL_CALL", { transcriptPath, fullyIdle: true }).message, "OK");
+  }
   const transcriptPath = join(dir, "transcript.jsonl");
-  writeFileSync(transcriptPath, JSON.stringify({ type: "PLANNER_RESPONSE", content: "OK", thinking: "private" }));
-  assert.equal(stop("NO_TOOL_CALL", { transcriptPath, fullyIdle: true }).message, "OK");
   writeFileSync(transcriptPath, "bad JSON");
   assert.equal(stop("NO_TOOL_CALL", { transcriptPath }).message, "");
 });

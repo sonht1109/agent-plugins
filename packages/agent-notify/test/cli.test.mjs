@@ -228,6 +228,36 @@ test("installed Codex command sends selected events via a worker without making 
   assert.match(read(result).text, /Question.*Codex\n\nContinue\?\n• Yes\n• No/);
 });
 
+test("Copilot worker retries transcript read when events.jsonl flushes after agentStop", async () => {
+  const { home, run, env, config } = fixture();
+  const mock = join(home, "mock.mjs");
+  const result = join(home, "sent.json");
+  writeFileSync(mock, `import { writeFileSync } from "node:fs";
+    globalThis.fetch = async (url, options) => {
+      writeFileSync(${JSON.stringify(result)}, options.body);
+      return Response.json({ok: true});
+    };`);
+  env.NODE_OPTIONS = "--import=" + pathToFileURL(mock).href;
+  run("install", "copilot");
+  writeFileSync(config, JSON.stringify({ botToken: "test", chatId: "99", events: ["finish"] }));
+  const transcriptPath = join(home, "events.jsonl");
+  writeFileSync(transcriptPath, JSON.stringify({ type: "assistant.turn_start" }) + "\n");
+  const command = read(join(home, ".copilot/hooks/agent-notify.json")).hooks.agentStop[0].command;
+  const res = spawnSync(command, {
+    shell: true, env, encoding: "utf8", timeout: 3000,
+    input: JSON.stringify({ stopReason: "end_turn", transcriptPath, cwd: home }),
+  });
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout, "{}");
+  await delay(40);
+  writeFileSync(transcriptPath, [
+    JSON.stringify({ type: "assistant.turn_start" }),
+    JSON.stringify({ type: "assistant.message", data: { content: "Flushed late." } }),
+  ].join("\n") + "\n");
+  for (let i = 0; i < 100 && !existsSync(result); i++) await delay(20);
+  assert.match(read(result).text, /Finished.*Copilot\n\nFlushed late\./);
+});
+
 test("long replies keep every word and end with the full folder on the last numbered page", async () => {
   const cwd = "/home/team/a project with spaces";
   const message = render(notification("Codex", "finish", { cwd, message: "one two 🙂 ".repeat(550) }));
