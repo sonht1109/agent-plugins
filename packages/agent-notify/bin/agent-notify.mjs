@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { change, target, tools } from "../cli/install.mjs";
+import { runAction, tools } from "../cli/install.mjs";
+import { runUpdate, updateUsage } from "../cli/update.mjs";
 import { configPath, loadConfig } from "../core/config.mjs";
 import { render } from "../core/format.mjs";
 import { send } from "../core/telegram.mjs";
 
 const [, , action, ...args] = process.argv;
 const [tool] = args;
+const help = [action, ...args].some((arg) => ["--help", "-h"].includes(arg));
 const testArgs = action === "test" ? args : action === "send" && tool === "test" ? args.slice(1) : null;
 const longTest = testArgs?.length === 1 && testArgs[0] === "--long";
 const sendTest = testArgs?.length === 0 || longTest;
@@ -35,6 +37,7 @@ function init() {
 
 try {
   if (action === "init") init();
+  else if (action === "update" && !help) process.exitCode = runUpdate(args);
   else if (action === "doctor" || sendTest) {
     console.log(file);
     const config = loadConfig();
@@ -53,23 +56,16 @@ try {
       console.log("Test sent to", destinations);
     }
   } else if (["install", "uninstall"].includes(action) && (tools.includes(tool) || tool === "all")) {
-    const install = action === "install";
-    if (install) init();
-    for (const name of tool === "all" ? tools : [tool]) {
-      try {
-        change(name, install);
-        console.log(name, install ? "installed" : "removed", target(name));
-        if (install && name === "codex") console.log("Review and trust the notifier hooks in Codex /hooks");
-      } catch (error) {
-        console.error(name, error.message);
-        process.exitCode = 1;
-      }
-    }
+    if (action === "install") init();
+    process.exitCode = runAction(action, tool);
   } else {
     console.log(`agent-notify init | doctor
 agent-notify send test [--long]    Send a Telegram test message (alias: agent-notify test)
-agent-notify install|uninstall <${tools.join("|")}|all>`);
-    if (action && !["--help", "-h"].includes(action)) process.exitCode = 1;
+agent-notify install|uninstall <${tools.join("|")}|all>
+${updateUsage}
+  Update the global npm package and refresh installed integrations (default: all).
+  Use --skip-global to refresh without running npm.`);
+    if (action && !help) process.exitCode = 1;
   }
 } catch (error) {
   console.error(error.message);

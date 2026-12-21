@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -166,6 +166,114 @@ test("Claude upgrade removes only the notifier's legacy PermissionRequest handle
   assert.equal(run("install", "claude").status, 0);
   assert.deepEqual(read(file).hooks.PermissionRequest, [{ hooks: [user] }]);
   assert.equal(read(file).hooks.Notification[0].matcher, "permission_prompt");
+});
+
+test("update runs npm once and refreshes only installed hooks and extensions", () => {
+  const { home, config, env, run } = fixture();
+  env.PATH = home;
+  writeFileSync(join(home, "npm"), '#!/bin/sh\necho "$@" >> "$HOME/calls"\n', { mode: 0o755 });
+  assert.equal(run("install", "all").status, 0);
+  writeFileSync(config, "preserve these settings");
+  const files = [
+    ".claude/settings.json", ".codex/hooks.json", ".copilot/hooks/agent-notify.json",
+    ".gemini/config/hooks.json", ".pi/agent/extensions/agent-notify.js", ".config/opencode/plugins/agent-notify.js",
+  ].map((path) => join(home, path));
+  const contents = () => files.map((file) => readFileSync(file, "utf8"));
+  const current = contents();
+  for (const [i, file] of files.entries()) {
+    writeFileSync(file, current[i].replaceAll("/bin/hook.mjs", "/old/bin/hook.mjs")
+      .replace("/adapters/", "/old/adapters/"));
+  }
+  const stale = contents();
+  assert.equal(run("update", "codex", "--skip-global").status, 0);
+  stale[1] = current[1];
+  assert.deepEqual(contents(), stale);
+  const result = run("update");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(contents(), current);
+  assert.equal(run("update", "--skip-global", "all").status, 0);
+  assert.deepEqual(contents(), current);
+  assert.equal(readFileSync(config, "utf8"), "preserve these settings");
+  assert.equal(readFileSync(join(home, "calls"), "utf8"), "i -g @sonht1109/agent-notify@latest\n");
+});
+
+test("the replacement CLI refreshes the selected tool after npm succeeds", () => {
+  const { home, env } = fixture();
+  const copy = join(home, "package");
+  cpSync(new URL("../", import.meta.url), copy, { recursive: true });
+  const bin = join(copy, "bin/agent-notify.mjs");
+  env.PATH = home;
+  writeFileSync(join(home, "npm"), `#!/bin/sh
+echo 'console.log(process.argv.slice(2).join(" "))' > "$HOME/package/bin/agent-notify.mjs"
+`, { mode: 0o755 });
+  const result = spawnSync(process.execPath, [bin, "update", "pi"], { env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "update pi --skip-global");
+});
+
+test("update skips missing and unmanaged targets and validates arguments before npm", () => {
+  const { home, config, env, run } = fixture();
+  env.PATH = home;
+  writeFileSync(join(home, "npm"), '#!/bin/sh\necho called > "$HOME/calls"\n', { mode: 0o755 });
+  assert.match(run("update", "--help").stdout, /agent-notify update .*--skip-global/);
+  for (const args of [["unknown"], ["--invalid"], ["claude", "codex"]]) {
+    assert.equal(run("update", ...args).status, 1);
+  }
+  mkdirSync(join(home, ".claude"));
+  const file = join(home, ".claude/settings.json");
+  const original = '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}';
+  writeFileSync(file, original);
+  env.PI_CODING_AGENT_DIR = home;
+  mkdirSync(join(home, "extensions"));
+  const extension = join(home, "extensions/agent-notify.js");
+  writeFileSync(extension, "mine");
+  const result = run("update", "--skip-global");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.match(/skipped/g)?.length, 6, result.stdout);
+  assert.equal(readFileSync(file, "utf8"), original);
+  assert.equal(readFileSync(extension, "utf8"), "mine");
+  assert.equal(existsSync(config), false);
+  assert.equal(existsSync(join(home, ".codex")), false);
+  assert.equal(existsSync(join(home, "calls")), false);
+});
+
+test("update continues after npm and tool failures and migrates legacy Claude hooks", () => {
+  const { home, env, run } = fixture();
+  env.PATH = home;
+  writeFileSync(join(home, "npm"), "#!/bin/sh\nexit 2\n", { mode: 0o755 });
+  assert.equal(run("install", "all").status, 0);
+  const claude = join(home, ".claude/settings.json");
+  const user = { type: "command", command: "mine" };
+  const old = { type: "command", command: "'node' '/old/bin/hook.mjs' claude PermissionRequest --agent-notify" };
+  writeFileSync(claude, JSON.stringify({ hooks: { PermissionRequest: [{ hooks: [old, user] }] } }));
+  const codex = join(home, ".codex/hooks.json");
+  writeFileSync(codex, "{bad");
+  const result = run("update", "all");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /npm .*failed/);
+  assert.match(result.stderr, /codex .*invalid JSON/);
+  assert.match(result.stdout, /opencode already current/);
+  assert.deepEqual(read(claude).hooks.PermissionRequest, [{ hooks: [user] }]);
+  assert.equal(read(claude).hooks.Notification[0].matcher, "permission_prompt");
+  assert.equal(readFileSync(codex, "utf8"), "{bad");
+});
+
+test("update preserves another live checkout and refuses npx before running npm", () => {
+  const { home, env, run } = fixture();
+  env.PATH = home;
+  const copy = join(home, "another user's checkout");
+  cpSync(new URL("../", import.meta.url), copy, { recursive: true });
+  const invoke = (root, ...args) => spawnSync(process.execPath, [join(root, "bin/agent-notify.mjs"), ...args],
+    { env, encoding: "utf8" });
+  assert.equal(invoke(copy, "install", "all").status, 0);
+  const result = run("update", "--skip-global");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.match(/another package/g)?.length, 6, result.stdout);
+  const cache = join(home, "_npx", "copy");
+  cpSync(copy, cache, { recursive: true });
+  const refused = invoke(cache, "update");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /npx cache/);
 });
 
 test("bad settings and existing extensions are left untouched", () => {

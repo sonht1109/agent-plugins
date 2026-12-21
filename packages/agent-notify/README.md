@@ -59,8 +59,6 @@ If you already run Pi’s standalone `telegram-notify.ts`, disable that extensio
 
 Codex can emit `PermissionRequest` before automatic review. The notifier looks for the matching turn in the last 4 MiB of the local transcript and checks the [effective reviewer](https://developers.openai.com/codex/config-reference/). It skips automatic review, non-interactive modes and requests whose reviewer cannot be verified. Codex has no separate hook confirming that the prompt appeared, so another hook may still handle a manual request. Question alerts are independent of the reviewer setting.
 
-When upgrading an existing installation, rerun `agent-notify install claude` to switch to waiting-prompt notifications and `agent-notify install agy` to remove the old command matcher.
-
 Only events exposed by the installed agent can trigger an alert. Questions written in an ordinary reply arrive as part of the reply. Copilot and Antigravity omit the reply from their stop payloads. Their adapters look for the final answer in the last 1 MiB of the supplied local transcript. When no answer is available, the alert contains only the completion heading.
 
 Delivery uses [Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage) with native text formatting and link previews disabled. Alerts highlight the event and question prompts in bold, list choices as bullets and show the absolute folder path in a blockquote. Replies support Markdown headings, bold text, inline code and fenced code blocks. Error traces appear in code blocks.
@@ -68,6 +66,20 @@ Delivery uses [Telegram sendMessage](https://core.telegram.org/bots/api#sendmess
 Replies longer than 4,096 characters split across messages, preferably at line or word boundaries. Continuations are numbered, for example `↪️ Continued 2/3`. Code blocks keep their formatting across pages. The absolute folder path appears once at the end of the last part.
 
 Command hooks start a detached worker. Pi and OpenCode queue sends in the background. Delivery is best effort. Network failures, rate limits and process termination can drop alerts. There is no persistent queue.
+
+## Update
+
+```sh
+agent-notify update                 # Update agent-notify and refresh all installed integrations
+agent-notify update codex           # Update agent-notify and refresh only the Codex hooks
+agent-notify update --skip-global   # Refresh from the current package without running npm
+```
+
+If your CLI predates `update`, run `npm i -g @sonht1109/agent-notify@latest` first. For a source checkout, update the checkout and use `--skip-global`.
+
+By default, `update` runs `npm i -g @sonht1109/agent-notify@latest`. All six integrations share the package. The optional target limits which hook files or extensions get refreshed. The command skips missing integrations, unrelated files and integrations pointing to another working copy. It preserves your Telegram settings and other hooks. It also migrates older Claude permission hooks and Antigravity matchers.
+
+If npm fails, the CLI still refreshes integrations from the current package. A failure in any step sets exit code 1. Run the command from a stable installation outside the npx cache. Restart affected agents and review changed Codex hooks in `/hooks`.
 
 ## Manage the installation
 
