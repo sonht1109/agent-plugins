@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- `agent-notify update [tool|all] [--skip-global]` updates the global npm package and refreshes existing hooks and extensions across all six agents.
+
 ## [0.1.1] - 2026-12-19
 
 ### Fixed
