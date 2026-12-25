@@ -1,6 +1,6 @@
 {
   "name": "@sonht1109/agent-autoformat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Format the files that a coding agent edited, one time, when the agent finishes. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi.",
   "type": "module",
   "license": "MIT",

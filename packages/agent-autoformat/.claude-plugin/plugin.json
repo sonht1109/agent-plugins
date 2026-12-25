@@ -1,6 +1,6 @@
 {
   "name": "agent-autoformat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Format the files that a coding agent edited, one time, when the agent finishes.",
   "author": {
     "name": "sonht1109"
@@ -8,5 +8,10 @@
   "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-autoformat",
   "repository": "https://github.com/sonht1109/agent-plugins",
   "license": "MIT",
-  "keywords": ["hooks", "prettier", "format", "autoformat"]
+  "keywords": [
+    "hooks",
+    "prettier",
+    "format",
+    "autoformat"
+  ]
 }
