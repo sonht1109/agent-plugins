@@ -6,6 +6,12 @@
   "description": "Plugins and guards for coding agents.",
   "plugins": [
     {
+      "name": "agent-autoformat",
+      "source": "./packages/agent-autoformat",
+      "description": "Format the files that a coding agent edited, one time, when the agent finishes.",
+      "license": "MIT"
+    },
+    {
       "name": "agent-guards",
       "source": "./packages/agent-guards",
       "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",

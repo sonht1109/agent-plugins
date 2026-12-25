@@ -1,0 +1,62 @@
+{
+  "description": "agent-autoformat: format the files that the agent edited, one time, when the agent finishes.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/format-edits.mjs\" record",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/format-edits.mjs\" commit",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/format-edits.mjs\" flush",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/format-edits.mjs\" flush",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/bin/global-node.sh\" node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude/format-edits.mjs\" flush",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "name": "@sonht1109/agent-autoformat",
+  "version": "0.1.0",
+  "description": "Format the files that a coding agent edited, one time, when the agent finishes. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi.",
+  "type": "module",
+  "license": "MIT",
+  "author": "sonht1109",
+  "homepage": "https://github.com/sonht1109/agent-plugins/tree/main/packages/agent-autoformat#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sonht1109/agent-plugins.git",
+    "directory": "packages/agent-autoformat"
+  },
+  "bugs": "https://github.com/sonht1109/agent-plugins/issues",
+  "keywords": [
+    "pi-package",
+    "opencode-plugin",
+    "claude-code",
+    "codex-cli",
+    "copilot",
+    "agy",
+    "antigravity",
+    "prettier",
+    "format",
+    "autoformat"
+  ],
+  "bin": {
+    "agent-autoformat": "bin/agent-autoformat.mjs"
+  },
+  "exports": {
+    ".": "./adapters/opencode/index.ts",
+    "./pi": "./adapters/pi/index.ts",
+    "./codex/*": "./adapters/codex/*.mjs",
+    "./claude/*": "./adapters/claude/*.mjs",
+    "./copilot/*": "./adapters/copilot/*.mjs",
+    "./agy/*": "./adapters/agy/*.mjs",
+    "./core": "./core/format-edits.mjs",
+    "./payload": "./core/payload.mjs",
+    "./package.json": "./package.json"
+  },
+  "pi": {
+    "extensions": [
+      "./adapters/pi/index.ts"
+    ]
+  },
+  "files": [
+    ".claude-plugin",
+    "adapters",
+    "bin",
+    "cli",
+    "core",
+    "hooks",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test \"test/**/*.test.mjs\" \"test/**/*.test.ts\"",
+    "version": "node scripts/sync-plugin-version.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
