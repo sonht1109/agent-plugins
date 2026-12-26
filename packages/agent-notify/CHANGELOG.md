@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Include the local hostname in Telegram alert and test message headings when available.
+- Customize message layout and styling with `format` and override individual event icons with `icons`.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
