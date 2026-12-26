@@ -6,7 +6,7 @@ Plugins and guards for coding agents. Each folder in `packages/` is one npm pack
 | --------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [agent-autoformat](packages/agent-autoformat) | `@sonht1109/agent-autoformat` | Formats the files that an agent edited one time, when the agent finishes, with the repo's own `prettier`. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi. |
 | [agent-guards](packages/agent-guards)         | `@sonht1109/agent-guards`     | `agentignore` blocks agent access to protected files. `secretmask` hides secrets from the model. For Claude Code, Codex CLI, GitHub Copilot, agy, OpenCode, and Pi.          |
-| [agent-notify](packages/agent-notify)         | `@sonht1109/agent-notify`     | Telegram alerts for finished replies, permissions, questions and failures across all six agents.                                                                             |
+| [agent-notify](packages/agent-notify)         | `@sonht1109/agent-notify`     | Telegram alerts for replies, permissions, questions and failures across all six agents. Includes the hostname and supports [custom templates and icons](packages/agent-notify#customize-messages). |
 | [agent-statusline](packages/agent-statusline) | `@sonht1109/agent-statusline` | A multi-line statusline for Claude Code, Codex CLI, agy, GitHub Copilot, pi, and OpenCode, with widgets and presets based on pi-footer.                                      |
 
 ## Codex CLI

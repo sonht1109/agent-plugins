@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
@@ -46,6 +46,26 @@ test("config supports literal values and exact variable references, fails closed
   writeFileSync(config, JSON.stringify({ enabled: false }));
   assert.deepEqual(loadConfig(config), { events: [] });
   assert.match(run("test").stdout, /disabled/);
+});
+
+test("doctor checks format and icon settings without printing template contents", () => {
+  const { config, run } = fixture();
+  run("init");
+  const save = (options) => writeFileSync(config, JSON.stringify({ botToken: "abc", chatId: "123", ...options }));
+  save({ format: "private-text **{label}**", icons: { finish: "private-icon" } });
+  const result = run("doctor");
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Message format custom/);
+  assert.match(result.stdout, /Custom icons finish/);
+  assert.doesNotMatch(result.stdout, /private/);
+  for (const format of [false, "", "  ", "{private-unknown}"]) {
+    save({ format });
+    assert.throws(() => loadConfig(config), /format/);
+  }
+  for (const icons of [null, [], "!", { done: "!" }, { finish: 1 }, { failed: "a\nb" }]) {
+    save({ icons });
+    assert.throws(() => loadConfig(config), /icons/);
+  }
 });
 
 test("channels work alone, alongside a chat, and only once for matching IDs", async () => {
@@ -100,7 +120,7 @@ test("send test and its alias resolve shell variables and report safe per-destin
     assert.doesNotMatch(result.stdout, /4321|test-bot/);
   }
   const requests = readFileSync(output, "utf8").trim().split("\n").map(JSON.parse);
-  const expected = `agent-notify · Test message\n\n${process.cwd()}`;
+  const expected = `agent-notify · Test message · ${hostname()}\n\n${process.cwd()}`;
   assert.deepEqual(requests.map(({ chat_id, text }) => [chat_id, text]), [["4321", expected], ["4321", expected]]);
   assert.equal(run("send", "test", "--long").status, 0);
   const pages = readFileSync(output, "utf8").trim().split("\n").slice(2).map(JSON.parse);
@@ -111,6 +131,13 @@ test("send test and its alias resolve shell variables and report safe per-destin
   const quote = pages[1].entities.at(-1);
   assert.equal(quote.type, "blockquote");
   assert.equal(pages[1].text.slice(quote.offset, quote.offset + quote.length), process.cwd());
+  writeFileSync(config, JSON.stringify({
+    ...read(config), format: "**{icon} {label}**\n> **{cwd}**", icons: { test: "🧪" },
+  }));
+  assert.equal(run("send", "test").status, 0);
+  const custom = JSON.parse(readFileSync(output, "utf8").trim().split("\n").at(-1));
+  assert.equal(custom.text, `🧪 agent-notify\n${process.cwd()}`);
+  assert.deepEqual(custom.entities.map((e) => e.type), ["bold", "blockquote", "bold"]);
   for (const [channel, expected] of [["blocked", /channelId.*403/], ["offline", /channelId.*network/]]) {
     env.CHANNEL = channel;
     const result = run("send", "test");
@@ -325,7 +352,10 @@ test("installed Codex command sends selected events via a worker without making 
   }));
   for (let i = 0; i < 100 && !existsSync(result); i++) await delay(20);
   assert.equal(read(result).chat_id, "-1234");
-  assert.match(read(result).text, /Permission needed.*Codex\n\nBash/);
+  assert.equal(read(result).text, `🔐 Permission needed · Codex · ${hostname()}\n\nBash`);
+  writeFileSync(config, JSON.stringify({
+    ...read(config), format: "{icon} *{source}*\n{body}", icons: { question: "💬" },
+  }));
   const tool = "request_user_input_async";
   assert.match(tool, new RegExp(`^(?:${hooks.PreToolUse[0].matcher})$`));
   invoke("PreToolUse", JSON.stringify({
@@ -333,7 +363,7 @@ test("installed Codex command sends selected events via a worker without making 
     tool_input: { questions: [{ title: "Continue?", options: ["Yes", "No"] }] },
   }));
   for (let i = 0; i < 100 && !readFileSync(result, "utf8").includes("Continue?"); i++) await delay(20);
-  assert.match(read(result).text, /Question.*Codex\n\nContinue\?\n• Yes\n• No/);
+  assert.equal(read(result).text, "💬 Codex\nContinue?\n• Yes\n• No");
 });
 
 test("Copilot worker retries transcript read when events.jsonl flushes after agentStop", async () => {
@@ -363,7 +393,7 @@ test("Copilot worker retries transcript read when events.jsonl flushes after age
     JSON.stringify({ type: "assistant.message", data: { content: "Flushed late." } }),
   ].join("\n") + "\n");
   for (let i = 0; i < 100 && !existsSync(result); i++) await delay(20);
-  assert.match(read(result).text, /Finished.*Copilot\n\nFlushed late\./);
+  assert.equal(read(result).text, `✅ Finished · Copilot · ${hostname()}\n\nFlushed late.\n\n${home}`);
 });
 
 test("long replies keep every word and end with the full folder on the last numbered page", async () => {

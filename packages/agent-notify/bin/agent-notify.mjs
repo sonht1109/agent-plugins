@@ -22,7 +22,7 @@ function longExample() {
     "**Pagination test** · Sample data only",
     "Check that the numbered lines continue across two messages.",
     "```", ...rows, "```",
-    "**End of test** · The working directory should appear below as a quote.",
+    "**End of test**",
   ].join("\n");
 }
 
@@ -48,11 +48,13 @@ try {
     } else if (action === "doctor") {
       console.log("Resolved destinations", destinations);
       console.log("Configured events", config.events.join(", "));
+      console.log("Message format", config.format === undefined ? "default" : "custom");
+      if (config.icons) console.log("Custom icons", Object.keys(config.icons).join(", "));
     } else {
       await send(config, render({
         kind: "test", source: "Test message", cwd: process.cwd(),
         message: longTest ? longExample() : undefined,
-      }));
+      }, config));
       console.log("Test sent to", destinations);
     }
   } else if (["install", "uninstall"].includes(action) && (tools.includes(tool) || tool === "all")) {

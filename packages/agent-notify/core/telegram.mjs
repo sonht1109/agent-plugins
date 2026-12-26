@@ -4,7 +4,7 @@ import { render } from "./format.mjs";
 
 const limit = 4096;
 
-// Keep the last line (the folder path) intact whenever it fits on a page.
+// Keep the last line intact whenever it fits on a page.
 export function* pages(message) {
   let budget = limit;
   while (message.length > budget) {
@@ -28,19 +28,20 @@ export function formatPages(message) {
   const chunks = [...pages(text)];
   let start = 0;
   let cursor = 0;
+  let active = [];
   return chunks.map((chunk, index) => {
     const label = index ? `↪️ Continued ${index + 1}/${chunks.length}\n\n` : "";
     const spans = label ? [{ type: "italic", offset: 0, length: label.trimEnd().length }] : [];
     const end = start + chunk.length;
-    while (cursor < entities.length && entities[cursor].offset < end) {
-      const entity = entities[cursor];
+    // A quote can span pages while styles inside it start and end on either page.
+    while (cursor < entities.length && entities[cursor].offset < end) active.push(entities[cursor++]);
+    for (const entity of active) {
       const from = Math.max(entity.offset, start);
       const to = Math.min(entity.offset + entity.length, end);
       const length = text.slice(from, to).trimEnd().length;
       if (length) spans.push({ ...entity, offset: label.length + from - start, length });
-      if (entity.offset + entity.length > end) break;
-      cursor++;
     }
+    active = active.filter((entity) => entity.offset + entity.length > end);
     start = end;
     const page = { text: label + chunk };
     if (spans.length) page.entities = spans;
@@ -93,7 +94,7 @@ export function notify(event) {
   if (!event) return;
   queue = queue.then(async () => {
     const config = loadConfig();
-    if (config.events.includes(event.kind)) await send(config, render(event));
+    if (config.events.includes(event.kind)) await send(config, render(event, config));
   }).catch(() => {
     // Never surface the bot URL or interrupt a tool or permission prompt.
   });

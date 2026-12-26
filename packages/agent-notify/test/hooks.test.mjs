@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fromHook, hooks } from "../adapters/hooks.mjs";
@@ -16,14 +16,20 @@ const checkQuestion = (notice) => {
 };
 
 for (const tool of Object.keys(hooks)) {
-  test(`${tool} ends replies with the absolute working directory when provided`, () => {
+  test(`${tool} includes the hostname with or without a working directory`, () => {
     const stop = (cwd) => fromHook(tool, tool === "copilot" ? "agentStop" : "Stop", {
       cwd, stopReason: "end_turn", terminationReason: "NO_TOOL_CALL",
     });
     for (const cwd of ["/tmp/my project", "subfolder"]) {
-      assert.ok(render(stop(cwd)).text.endsWith(`\n\n${resolve(cwd)}`));
+      assert.ok(render(stop(cwd)).text.endsWith(` · ${hostname()}\n\n${resolve(cwd)}`));
     }
-    assert.ok(!render(stop(undefined)).entities.some((span) => span.type === "blockquote"));
+    const result = render(stop(undefined));
+    assert.ok(result.text.endsWith(` · ${hostname()}`));
+    assert.ok(!result.entities.some((span) => span.type === "blockquote"));
+    const event = stop("subfolder");
+    const custom = render(event, { format: "{icon} {source}\n**{cwd}**", icons: { finish: "🎉" } });
+    assert.equal(custom.text, `🎉 ${event.source}\n${resolve("subfolder")}`);
+    assert.deepEqual(custom.entities.map((e) => e.type), ["bold"]);
   });
 
   test(`${tool} ignores session closure, interrupts and missing input`, () => {

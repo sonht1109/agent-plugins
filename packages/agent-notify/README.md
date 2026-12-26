@@ -6,7 +6,9 @@ Requires Node.js 20 or newer. No runtime dependencies. The command hooks use a P
 
 ## Setup
 
-Create a bot with [BotFather](https://t.me/BotFather), start a chat with the bot, and obtain the destination chat ID. Use a chat you trust. Alerts can contain full assistant replies, questions, option labels, permission descriptions and error messages. Each alert ends with the absolute working directory when the agent provides one. The notifier does no secret redaction.
+Create a bot with [BotFather](https://t.me/BotFather), start a chat with the bot, and obtain the destination chat ID. Use a chat you trust. Alerts can contain full assistant replies, questions, option labels, permission descriptions and error messages. The notifier does no secret redaction.
+
+By default, alerts and test messages include the hostname of the machine running the notifier when available, for example `✅ Finished · Codex · devbox`. Each alert ends with the absolute working directory when the agent provides one. [Customize messages](#customize-messages) to hide either field or change the layout and icons.
 
 ```sh
 npm install -g @sonht1109/agent-notify
@@ -46,6 +48,38 @@ Restart the agent. In Codex, review and trust the four notifier hooks in `/hooks
 
 If you already run Pi’s standalone `telegram-notify.ts`, disable that extension separately to avoid duplicate alerts and its session-close messages.
 
+## Customize messages
+
+Add either or both of these settings to your existing `config.json`. All six integrations and the CLI test commands use them.
+
+```json
+{
+  "format": "**{icon} {label}** · *{source}*\n🖥 `{hostname}`\n\n{body}\n\n> **{cwd}**",
+  "icons": {
+    "finish": "🎉",
+    "permission": "🔑",
+    "question": "💬",
+    "failed": "🚨",
+    "test": "🧪"
+  }
+}
+```
+
+Omit `format` to keep the default layout. The `icons` setting overrides individual event icons. Use an empty string to hide one. Run `agent-notify doctor` to check the settings and `agent-notify send test --long` to try the template with a sample reply.
+
+| Field | Value |
+| --- | --- |
+| `{icon}` | Event icon |
+| `{label}` | Finished, Permission needed, Question, Failed or agent-notify |
+| `{source}` | Agent name or Test message |
+| `{hostname}` | Local hostname |
+| `{body}` | Formatted reply, permission, questions with choices or error |
+| `{cwd}` | Absolute working directory |
+
+In a custom template, `{cwd}` is plain text. Use `**{cwd}**` for bold, `*{cwd}*` for italic or `` `{cwd}` `` for inline code. Start a line with `> ` for a blockquote. You can combine fields in one style, as in `**{hostname} · {cwd}**`, or put bold text inside a quote, as in `> **{cwd}**`.
+
+The notifier inserts field values literally, so asterisks and backticks in paths stay visible. The `{body}` field retains its own formatting. If a wrapper conflicts with existing code formatting, the inner formatting takes precedence. Omit a field to hide it. Put optional fields on separate lines so the notifier can skip a line when all its fields are empty. If the entire result is empty, the alert shows just the event label.
+
 ## Coverage
 
 | Agent | Completion and failure | Permission and question |
@@ -61,9 +95,9 @@ Codex can emit `PermissionRequest` before automatic review. The notifier looks f
 
 Only events exposed by the installed agent can trigger an alert. Questions written in an ordinary reply arrive as part of the reply. Copilot and Antigravity omit the reply from their stop payloads. Their adapters look for the final answer in the last 1 MiB of the supplied local transcript. When no answer is available, the alert contains only the completion heading.
 
-Delivery uses [Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage) with native text formatting and link previews disabled. Alerts highlight the event and question prompts in bold, list choices as bullets and show the absolute folder path in a blockquote. Replies support Markdown headings, bold text, inline code and fenced code blocks. Error traces appear in code blocks.
+Delivery uses [Telegram sendMessage](https://core.telegram.org/bots/api#sendmessage) with native text formatting and link previews disabled. By default, alerts highlight the event and question prompts in bold, list choices as bullets and show the absolute folder path in a blockquote. Replies support Markdown headings, bold text, inline code and fenced code blocks. Error traces appear in code blocks.
 
-Replies longer than 4,096 characters split across messages, preferably at line or word boundaries. Continuations are numbered, for example `↪️ Continued 2/3`. Code blocks keep their formatting across pages. The absolute folder path appears once at the end of the last part.
+Replies longer than 4,096 characters split across messages, preferably at line or word boundaries. Continuations are numbered, for example `↪️ Continued 2/3`. Code blocks keep their formatting across pages. In the default layout, the absolute folder path appears once at the end of the last part.
 
 Command hooks start a detached worker. Pi and OpenCode queue sends in the background. Delivery is best effort. Network failures, rate limits and process termination can drop alerts. There is no persistent queue.
 
