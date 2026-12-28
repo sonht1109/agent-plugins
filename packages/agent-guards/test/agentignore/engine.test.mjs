@@ -5,7 +5,7 @@
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import fs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +14,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -766,6 +767,49 @@ describe("self protection", () => {
 // ---------------------------------------------------------------------------
 
 describe("robustness", () => {
+  test("a stat error does not stop the check", (t) => {
+    const dir = path.join(root, "denied");
+    mkdirSync(path.join(dir, "open"), { recursive: true });
+    for (const f of ["plain.txt", "open/plain.txt", "open/server.pem"]) {
+      writeFileSync(path.join(dir, f), "x\n");
+    }
+    const deniedPaths = new Set([
+      path.join(dir, ".agentignore"),
+      path.join(dir, "plain.txt"),
+      path.join(dir, "open/plain.txt"),
+      path.join(dir, "open/server.pem"),
+    ]);
+    const realStat = fs.statSync;
+    const stat = t.mock.method(fs, "statSync", (p, ...rest) => {
+      if (deniedPaths.has(String(p))) {
+        throw Object.assign(new Error(`EPERM: operation not permitted, stat '${p}'`), {
+          code: "EPERM",
+        });
+      }
+      return realStat(p, ...rest);
+    });
+    // The engine uses a namespace import, so the mock must be copied to it.
+    syncBuiltinESMExports();
+    try {
+      allAllowed(dir, [
+        ["bash", { command: `du -sh ${dir}/*` }],
+        ["Read", { file_path: path.join(dir, "plain.txt") }],
+      ]);
+      allBlocked(dir, [
+        ["bash", { command: `du -sh ${dir}/open/*` }],
+        ["bash", { command: "grep -r x ." }],
+        ["Read", { file_path: path.join(dir, "open/server.pem") }],
+      ]);
+      const failed = new Set(
+        stat.mock.calls.filter((c) => c.error).map((c) => String(c.arguments[0])),
+      );
+      assert.deepEqual(failed, deniedPaths);
+    } finally {
+      stat.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+
   test("odd input does not throw or block", () => {
     allAllowed(projB, [
       ["bash", { command: "" }],

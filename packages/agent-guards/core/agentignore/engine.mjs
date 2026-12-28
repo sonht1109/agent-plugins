@@ -212,9 +212,18 @@ function absoluteRule(abs, ops, origin) {
 // Matching
 // ============================================================================
 
+/** Stats, or undefined on any error. macOS gives EPERM for protected folders. */
+function statOf(p) {
+  try {
+    return fs.statSync(p, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+}
+
+/** A path that cannot be stat is matched as a file. */
 function isDir(p) {
-  const st = fs.statSync(p, { throwIfNoEntry: false });
-  return Boolean(st?.isDirectory());
+  return Boolean(statOf(p)?.isDirectory());
 }
 
 /**
@@ -408,8 +417,7 @@ export function loadState(cwd, options = {}) {
   let recursive = true;
   const existing = [];
   for (const file of files) {
-    const st = fs.statSync(file, { throwIfNoEntry: false });
-    if (!st?.isFile()) continue;
+    if (!statOf(file)?.isFile()) continue;
     let text;
     try {
       text = fs.readFileSync(file, "utf8");
