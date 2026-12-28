@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-28
+
+### Fixed
+
+- agentignore: a stat error no longer stops the check. Before, macOS gave `EPERM` for protected folders in `/private/var/folders`, the check failed, and the tool call was allowed. Now a path that cannot be stat is matched as a file, so the rules still apply.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added
