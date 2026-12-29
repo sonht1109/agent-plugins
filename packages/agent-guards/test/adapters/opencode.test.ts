@@ -125,6 +125,15 @@ async function maskHistory(api: Driver, sessionID = "s1") {
 }
 
 for (const [name, load] of Object.entries(API)) {
+  test(`${name}: shell checks distinguish operators and patterns from paths`, async () => {
+    const api = await load();
+    const check = (command: string) => api.beforeTool("shell", { command });
+    await check('python3 -c "print(6 / 2)"');
+    await check("rg -n 'foo|.|bar' ../config.json");
+    await assert.rejects(check("rg TODO ."), /agentignore:/);
+    await assert.rejects(check('node -e "console.log(6 / 2)" /'), /agentignore:/);
+  });
+
   test(`${name}: the hook before a tool blocks a protected path`, async () => {
     const api = await load();
     await assert.rejects(api.beforeTool("read", { path: ".env" }), /^Error: agentignore:/);

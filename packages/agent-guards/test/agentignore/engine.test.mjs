@@ -508,6 +508,55 @@ describe("bash", () => {
     }
   });
 
+  test("inline division is an operator, but literal roots are still paths", () => {
+    for (const command of [
+      'python3 -c "print(6 / 2)"',
+      "node -e 'const n = 6; console.log(n / 2 / 3)'",
+      'python3 -c "print(10 // 2)"',
+      'ls / && node --eval "console.log(6 / 2)"',
+    ]) allowed(projB, "bash", { command });
+
+    for (const command of [
+      'python3 -c "import shutil; shutil.rmtree(\'/\')"',
+      "node -e 'require(\"fs\").rmSync(\"/\")'",
+      'python3 -c "import os; os.system(\'chmod 700 / other\')"',
+      String.raw`node -e "require(\"fs\").rmSync(\"/\")"`,
+      'node -e "console.log(6 / 2)" /',
+      'node -e "console.log(6 / 2)" && chmod 700 / other',
+      'python3 -c "print(6 / 2, open(\'.env\').read())"',
+      'target=/; chmod 700 "$target"',
+      'echo / | xargs chmod 700',
+    ]) blocked(projB, "bash", { command });
+  });
+
+  test("recursive checks follow input directories, not patterns or unrelated arguments", () => {
+    const dir = path.join(root, "scratch");
+    mkdirSync(path.join(dir, ".aws"), { recursive: true });
+    for (const command of [
+      `rg -n 'foo|${dir}|bar' plain.txt`,
+      `rg '${dir}' ${projE}`,
+      `grep -r -e "${dir}" plain.txt`,
+      `ls ${dir} && rg TODO ${projE}`,
+      `rg TODO plain.txt | tee ${dir}/out`,
+      `cp plain.txt ${dir}`,
+    ]) allowed(projB, "bash", { command });
+
+    for (const command of [
+      `rg TODO '${dir}'`,
+      `rg -e TODO ${dir}`,
+      `rg ${dir} -e TODO`,
+      `rg --no-heading TODO ${dir}`,
+      `rg --files ${dir}`,
+      `grep -r TODO ${dir}`,
+      `ls ${projE} && rg TODO ${dir}`,
+      `cp -r ${dir} ${projE}`,
+    ]) {
+      const out = blocked(projB, "bash", { command });
+      assert.match(out.reason, /\.aws/);
+    }
+    blocked(projB, "bash", { command: `rg '${projE}'` });
+  });
+
   test("recursive sweeps of a directory holding a secret are blocked", () => {
     for (const tool of SHELL_TOOLS) {
       blocked(projD, tool, { command: "grep -r x ." });

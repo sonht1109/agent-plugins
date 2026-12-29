@@ -93,6 +93,15 @@ test("tool_call blocks a protected path", async () => {
   assert.equal(await emit("tool_call", { toolName: "read", input: { path: "README.md" } }), undefined);
 });
 
+test("shell checks distinguish operators and patterns from paths", async () => {
+  const { emit } = setup();
+  const check = (command: string) => emit("tool_call", { toolName: "bash", input: { command } });
+  assert.equal(await check('python3 -c "print(6 / 2)"'), undefined);
+  assert.equal(await check("rg -n 'foo|.|bar' ../config.json"), undefined);
+  assert.equal((await check("rg TODO ."))?.block, true);
+  assert.equal((await check('node -e "console.log(6 / 2)" /'))?.block, true);
+});
+
 test("tool_result masks text; tool_call restores the input in place", async () => {
   const { emit } = setup();
   const ph = await maskResult(emit);

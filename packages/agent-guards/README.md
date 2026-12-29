@@ -112,6 +112,8 @@ build/   : write            ops tag: read | write | both (default: both)
 
 The guard also stops a recursive read (`grep -r`, `rg`, `tar`, a search tool) of a folder that holds a protected file.
 
+A recursive warning means the guard found a protected path during its own scan, before the command ran. For example, a scan of `/tmp` can flag `/tmp/.aws` even if the agent never named that folder. For simple `rg`, `grep -r` and `cp` commands, the guard scans input directories and skips search patterns and copy destinations. It uses a broader check when it cannot identify the inputs reliably.
+
 ### Self-protection
 
 The agent cannot change or remove the guard files. These paths are always protected, and a `!` line cannot remove the protection:
@@ -124,6 +126,8 @@ The agent cannot change or remove the guard files. These paths are always protec
 - The agy hooks file: `~/.gemini/config/hooks.json` (write).
 
 A shell command that removes, moves, or changes the mode of a parent folder of a write-protected path above is also blocked, for example `rm -rf ~/.config` or `mv ~/.copilot/hooks x`. If the package is in a project `node_modules`, this also blocks `rm -rf node_modules` in that project.
+
+In quoted inline code such as `python3 -c "print(6 / 2)"`, the guard treats the division sign as an operator. A literal path such as `'/'` inside the code still gets checked.
 
 This protection covers files only. The agent can still run commands that turn the guard off, for example `agent-guards uninstall`, `claude plugin disable`, or `pi remove`, and it can edit the tool configs (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.pi/agent/settings.json`). Use the permission settings of your tool to block these commands if you need to.
 

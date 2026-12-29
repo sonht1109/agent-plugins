@@ -33,6 +33,7 @@ import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { pathText, readOperands, shellCommands } from "./shell.mjs";
 import {
   AGENTIGNORE_FILE,
   agyHooksFile,
@@ -639,7 +640,7 @@ export function evaluate(call, options = {}) {
   });
   const recursiveBlock = (hit, what) => ({
     block: true,
-    reason: `agentignore: ${what} would read ${display(hit.path, cwd)}, protected by "${hit.rule.raw}" (${hit.rule.origin}). Narrow the path, or exclude the protected file.`,
+    reason: `agentignore: ${what} could read ${display(hit.path, cwd)}, protected by "${hit.rule.raw}" (${hit.rule.origin}). Narrow the search path.`,
   });
 
   // ---- shell: check each argument token, then check for recursive reads
@@ -648,25 +649,39 @@ export function evaluate(call, options = {}) {
     const cmd = typeof raw === "string" ? raw : "";
     if (!cmd.trim()) return null;
     const op = READ | (writeIntent(cmd) ? WRITE : 0);
-    const treeChange = treeChangeIntent(cmd);
-
-    const dirs = [];
-    let prev = "";
-    for (const token of cmd.split(TOKEN_SPLIT)) {
-      const isFilterValue = FILTER_FLAG.test(prev);
-      prev = token;
-      if (!token || token.startsWith("-") || isFilterValue) continue;
-      for (const abs of expandToken(token, cwd)) {
-        const hit = matchAbs(abs, op, st.rules);
-        if (hit) return blocked(hit, "command touching", display(abs, cwd));
-        const inside = treeChange ? lockedInside(abs, st.rules) : null;
-        if (inside) return parentBlock(inside);
-        if (st.recursive && dirs.length < 3 && isDir(abs)) dirs.push(abs);
+    const scanned = new Set();
+    for (const part of shellCommands(cmd)) {
+      const treeChange = treeChangeIntent(part.text);
+      const recursive = st.recursive && (recursionTarget(part.text) || envEcho(part.text));
+      const inputs = recursive ? readOperands(part.words) : null;
+      const dirs = new Set();
+      let prev = "";
+      for (const token of pathText(part).split(TOKEN_SPLIT)) {
+        const isFilterValue = FILTER_FLAG.test(prev);
+        prev = token;
+        if (!token || token.startsWith("-") || isFilterValue) continue;
+        for (const abs of expandToken(token, cwd)) {
+          const hit = matchAbs(abs, op, st.rules);
+          if (hit) return blocked(hit, "command touching", display(abs, cwd));
+          const inside = treeChange ? lockedInside(abs, st.rules) : null;
+          if (inside) return parentBlock(inside);
+          if (recursive && !inputs && dirs.size < 3 && isDir(abs)) dirs.add(abs);
+        }
       }
-    }
-
-    if (st.recursive && (recursionTarget(cmd) || envEcho(cmd))) {
-      for (const dir of dirs.length ? dirs : [cwd]) {
+      if (!recursive) continue;
+      if (inputs) {
+        for (const input of inputs) {
+          const abs = path.resolve(cwd, expandHome(input));
+          const hit = matchAbs(abs, op, st.rules);
+          if (hit) return blocked(hit, "command touching", display(abs, cwd));
+          if (isDir(abs)) dirs.add(abs);
+        }
+      } else if (!dirs.size) {
+        dirs.add(cwd);
+      }
+      for (const dir of dirs) {
+        if (scanned.has(dir)) continue;
+        scanned.add(dir);
         const hit = dirHasProtected(dir, READ, st.rules);
         if (hit) return recursiveBlock(hit, "recursive command");
       }

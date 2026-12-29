@@ -126,10 +126,14 @@ for (const [tool, t] of Object.entries(TOOLS)) {
     test("agentignore denies a protected path and allows other calls", () => {
       const out = run(tool, "agentignore.mjs", [], { ...t.raw("ai"), ...t.blockedCall });
       assert.ok(t.denied(out), JSON.stringify(out));
-      assert.equal(
-        run(tool, "agentignore.mjs", [], t.pre(t.raw("ai"), { command: "ls" })),
-        null,
-      );
+      const check = (command) => run(tool, "agentignore.mjs", [], t.pre(
+        t.raw("ai"), tool === "agy" ? { CommandLine: command } : { command },
+      ));
+      assert.equal(check("ls"), null);
+      assert.equal(check('python3 -c "print(6 / 2)"'), null);
+      assert.equal(check("rg -n 'foo|.|bar' ../config.json"), null);
+      assert.ok(t.denied(check("rg TODO .")));
+      assert.ok(t.denied(check('node -e "console.log(6 / 2)" /')));
       assert.equal(run(tool, "agentignore.mjs", [], "not json"), null);
     });
 
@@ -288,6 +292,10 @@ describe("Codex command hooks", () => {
   test("shell, MCP, multi-file patches, move destinations and the hook file are checked", () => {
     assert.equal(before("cat .env").permissionDecision, "deny");
     assert.equal(before("cat README.md"), undefined);
+    assert.equal(before('python3 -c "print(6 / 2)"'), undefined);
+    assert.equal(before("rg -n 'foo|.|bar' ../config.json"), undefined);
+    assert.equal(before("rg TODO .").permissionDecision, "deny");
+    assert.equal(before('node -e "console.log(6 / 2)" /').permissionDecision, "deny");
     const mcp = request("PreToolUse", { tool_name: "mcp__fs__read_file", tool_input: { path: ".env" } });
     assert.equal(mcp.hookSpecificOutput.permissionDecision, "deny");
     const patch = (body) => request("PreToolUse", {
