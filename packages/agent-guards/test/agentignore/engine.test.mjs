@@ -508,6 +508,42 @@ describe("bash", () => {
     }
   });
 
+  test("quoted print arguments are data, including SQL with embedded quotes", () => {
+    const sql = `select r.id, k.key res, k.value v
+from r cross join lateral jsonb_each(r.p->'v2') k
+where k.key <> 'version'`;
+    const pipe = ` | ssh host "zsh -ic 'gcx_sh datasources postgres query -d db --filename - -o table'"`;
+    for (const command of [
+      `printf '%s' "${sql}"${pipe}`,
+      `printf '%s' '${sql.replaceAll("'", "'\\''")}'${pipe}`,
+      `printf '%s' '${sql.replaceAll("'", `'"'"'`)}'${pipe}`,
+      "printf 'select k.key, k.pem from t'",
+      "/usr/bin/printf '%s' 'k.key' 'k.pem' > plain.txt",
+      "echo 'the column k.key is text'",
+      "printf '%s' 'k.key' | cat",
+      "echo 'k.pem' | tee plain.txt",
+    ]) allowed(projB, "Bash", { command });
+  });
+
+  test("quoted paths, redirects and executable input still get checked", () => {
+    for (const command of [
+      "cat 'k.key'",
+      'cat "client.pem"',
+      "printf '%s' 'text' > 'k.key'",
+      'echo "text" 2>> "client.pem"',
+      "printf '%s' 'text' < 'k.key'",
+      "printf '%s' 'text' | tee 'client.pem'",
+      "echo 'text' && cat 'k.key'",
+      'printf "%s" "$(cat client.pem)"',
+      "printf '%s' 'k.key' | xargs cat",
+      "echo 'cat k.key' | sh",
+      "echo 'cat k.key' | cat | sh",
+      "echo '.read client.pem' | sqlite3",
+      "printf '%s' 'cat client.pem' | ssh host",
+      "printf '%s' 'text' | ssh -i 'client.pem' host 'query --filename -'",
+    ]) blocked(projB, "Bash", { command });
+  });
+
   test("inline division is an operator, but literal roots are still paths", () => {
     for (const command of [
       'python3 -c "print(6 / 2)"',

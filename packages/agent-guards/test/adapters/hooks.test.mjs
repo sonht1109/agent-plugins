@@ -130,6 +130,8 @@ for (const [tool, t] of Object.entries(TOOLS)) {
         t.raw("ai"), tool === "agy" ? { CommandLine: command } : { command },
       ));
       assert.equal(check("ls"), null);
+      assert.equal(check("printf '%s' 'select k.key from t k'"), null);
+      assert.ok(t.denied(check("printf '%s' 'text' > 'k.key'")));
       assert.equal(check('python3 -c "print(6 / 2)"'), null);
       assert.equal(check("rg -n 'foo|.|bar' ../config.json"), null);
       assert.ok(t.denied(check("rg TODO .")));
@@ -292,6 +294,8 @@ describe("Codex command hooks", () => {
   test("shell, MCP, multi-file patches, move destinations and the hook file are checked", () => {
     assert.equal(before("cat .env").permissionDecision, "deny");
     assert.equal(before("cat README.md"), undefined);
+    assert.equal(before("printf '%s' 'select k.key from t k'"), undefined);
+    assert.equal(before("printf '%s' 'text' > 'k.key'").permissionDecision, "deny");
     assert.equal(before('python3 -c "print(6 / 2)"'), undefined);
     assert.equal(before("rg -n 'foo|.|bar' ../config.json"), undefined);
     assert.equal(before("rg TODO .").permissionDecision, "deny");

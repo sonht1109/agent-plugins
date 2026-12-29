@@ -110,6 +110,8 @@ build/   : write            ops tag: read | write | both (default: both)
 # comment
 ```
 
+In simple `printf` and `echo` commands, quoted text such as `'select k.key from t k'` is data. This also works when piping the text to `cat`, `tee`, `grep`, `rg`, or an SSH command that reads data with `--filename -`. The guard still checks quoted file paths such as `cat 'k.key'` and `echo text > 'client.pem'`. It checks the full text when a pipeline could run it as code or use it as a list of paths.
+
 The guard also stops a recursive read (`grep -r`, `rg`, `tar`, a search tool) of a folder that holds a protected file.
 
 A recursive warning means the guard found a protected path during its own scan, before the command ran. For example, a scan of `/tmp` can flag `/tmp/.aws` even if the agent never named that folder. For simple `rg`, `grep -r` and `cp` commands, the guard scans input directories and skips search patterns and copy destinations. It uses a broader check when it cannot identify the inputs reliably.

@@ -128,6 +128,8 @@ for (const [name, load] of Object.entries(API)) {
   test(`${name}: shell checks distinguish operators and patterns from paths`, async () => {
     const api = await load();
     const check = (command: string) => api.beforeTool("shell", { command });
+    await check("printf '%s' 'select k.key from t k'");
+    await assert.rejects(check("printf '%s' 'text' > 'k.key'"), /agentignore:/);
     await check('python3 -c "print(6 / 2)"');
     await check("rg -n 'foo|.|bar' ../config.json");
     await assert.rejects(check("rg TODO ."), /agentignore:/);

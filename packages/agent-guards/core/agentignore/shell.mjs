@@ -1,3 +1,24 @@
+const printsText = (name) => /^(printf|echo)$/.test(name?.split("/").pop());
+const quotedWord = /^['"]/;
+
+// A pipeline can feed printed text to a shell or supply a list of paths.
+// Only discard it for a known data consumer at the end of the pipeline.
+function readsText(next) {
+  if (!next || next.piped) return false;
+  const name = next.words[0].split("/").pop();
+  if (/^(cat|tee|grep|rg)$/.test(name)) return true;
+  // ssh without a remote command can run stdin as a shell script.
+  return name === "ssh" && /\s--filename(?:=|\s+)-(?=[\s'"]|$)/.test(next.words.join(" "));
+}
+
+function checkedWords(command, next) {
+  const { words, piped } = command;
+  if (!printsText(words[0]) || (piped && !readsText(next))) return words;
+  // Keep every word from the first redirection, including quoted targets.
+  const redirect = words.findIndex((word) => !quotedWord.test(word) && /[<>]/.test(word));
+  return words.filter((word, i) => (redirect >= 0 && i >= redirect) || !quotedWord.test(word));
+}
+
 // Only refine the path checks when we can identify the shell words. Keep
 // quotes so an operator in code can be distinguished from a path argument.
 export function shellCommands(cmd) {
@@ -7,15 +28,19 @@ export function shellCommands(cmd) {
 
   const commands = [];
   let words = [];
+  // A quoted argument can contain literal apostrophes written as '\'' or '"'"'.
+  const literal = /(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\'|[\w.-])+(?=$|[\s;&|])/y;
   const part = /[ \t\r]+|[;&|\n]+|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s;&|'"\\]+/y;
   for (let i = 0; i < cmd.length;) {
-    const match = part.exec(cmd);
+    const print = quotedWord.test(cmd[i]) && printsText(words[0]);
+    literal.lastIndex = part.lastIndex = i;
+    const match = (print && literal.exec(cmd)) || part.exec(cmd);
     if (!match) return fallback;
     const word = match[0];
     const adjacent = i > 0 && !/[\s;&|]/.test(cmd[i - 1]);
-    i = part.lastIndex;
+    i += word.length;
     if (/^[;&|\n]/.test(word)) {
-      if (words.length) commands.push({ text: words.join(" "), words });
+      if (words.length) commands.push({ words, piped: word.startsWith("|") });
       words = [];
     } else if (!/^\s/.test(word)) {
       // Joined quoted/unquoted words and directory changes need the
@@ -24,8 +49,11 @@ export function shellCommands(cmd) {
       words.push(word);
     }
   }
-  if (words.length) commands.push({ text: words.join(" "), words });
-  return commands;
+  if (words.length) commands.push({ words });
+  return commands.map((command, i) => {
+    const checked = checkedWords(command, commands[i + 1]);
+    return { text: checked.join(" "), words: checked };
+  });
 }
 
 const unquote = (word) => /^['"]/.test(word) ? word.slice(1, -1) : word;
