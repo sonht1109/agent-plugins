@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-12-29
+
+### Fixed
+
+- agentignore no longer mistakes quoted text such as the SQL column `k.key` for a protected file in simple `printf` and `echo` commands and supported data pipelines.
+
 ## [0.4.2] - 2026-12-29
 
 ### Fixed
