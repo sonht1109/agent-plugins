@@ -650,7 +650,12 @@ export function evaluate(call, options = {}) {
     if (!cmd.trim()) return null;
     const op = READ | (writeIntent(cmd) ? WRITE : 0);
     const scanned = new Set();
+    let changedDirRules;
     for (const part of shellCommands(cmd)) {
+      // A recognized temporary-file update has one literal cd. Keep the
+      // caller's protections and also check rules local to that directory.
+      const base = part.cwd ?? cwd;
+      if (base !== cwd) changedDirRules ??= loadState(base, options).rules;
       const treeChange = treeChangeIntent(part.text);
       const recursive = st.recursive && (recursionTarget(part.text) || envEcho(part.text));
       const inputs = recursive ? readOperands(part.words) : null;
@@ -660,8 +665,9 @@ export function evaluate(call, options = {}) {
         const isFilterValue = FILTER_FLAG.test(prev);
         prev = token;
         if (!token || token.startsWith("-") || isFilterValue) continue;
-        for (const abs of expandToken(token, cwd)) {
-          const hit = matchAbs(abs, op, st.rules);
+        for (const abs of expandToken(token, base)) {
+          const hit = matchAbs(abs, op, st.rules) ||
+            (base !== cwd && matchAbs(abs, op, changedDirRules));
           if (hit) return blocked(hit, "command touching", display(abs, cwd));
           const inside = treeChange ? lockedInside(abs, st.rules) : null;
           if (inside) return parentBlock(inside);

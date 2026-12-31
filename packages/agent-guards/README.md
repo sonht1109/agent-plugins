@@ -112,6 +112,8 @@ build/   : write            ops tag: read | write | both (default: both)
 
 In simple `printf` and `echo` commands, quoted text such as `'select k.key from t k'` is data. This also works when piping the text to `cat`, `tee`, `grep`, `rg`, or an SSH command that reads data with `--filename -`. The guard still checks quoted file paths such as `cat 'k.key'` and `echo text > 'client.pem'`. It checks the full text when a pipeline could run it as code or use it as a list of paths.
 
+In simple `jq` commands, a quoted filter such as `jq -c '.key' data.json` can refer to a field named `key`. The guard still checks input files, redirects and filter files passed with `-f` or `--from-file`.
+
 The guard also stops a recursive read (`grep -r`, `rg`, `tar`, a search tool) of a folder that holds a protected file.
 
 A recursive warning means the guard found a protected path during its own scan, before the command ran. For example, a scan of `/tmp` can flag `/tmp/.aws` even if the agent never named that folder. For simple `rg`, `grep -r` and `cp` commands, the guard scans input directories and skips search patterns and copy destinations. It uses a broader check when it cannot identify the inputs reliably.
@@ -128,6 +130,8 @@ The agent cannot change or remove the guard files. These paths are always protec
 - The agy hooks file: `~/.gemini/config/hooks.json` (write).
 
 A shell command that removes, moves, or changes the mode of a parent folder of a write-protected path above is also blocked, for example `rm -rf ~/.config` or `mv ~/.copilot/hooks x`. If the package is in a project `node_modules`, this also blocks `rm -rf node_modules` in that project.
+
+For a simple replacement such as `cd /work && t=$(mktemp data.XXXXXX) && jq '.' data > "$t" && mv "$t" data`, the guard checks the files relative to `/work`. It also recognizes an optional `chmod` on the temporary file. If it cannot follow the variable safely, it checks the whole command together.
 
 In quoted inline code such as `python3 -c "print(6 / 2)"`, the guard treats the division sign as an operator. A literal path such as `'/'` inside the code still gets checked.
 

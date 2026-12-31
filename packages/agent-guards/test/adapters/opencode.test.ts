@@ -130,6 +130,11 @@ for (const [name, load] of Object.entries(API)) {
     const check = (command: string) => api.beforeTool("shell", { command });
     await check("printf '%s' 'select k.key from t k'");
     await assert.rejects(check("printf '%s' 'text' > 'k.key'"), /agentignore:/);
+    await check("jq -c '.key' data.json");
+    await assert.rejects(check("jq -c '.key' server.key"), /agentignore:/);
+    const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
+    await check(update);
+    await assert.rejects(check(update + ` && rm -rf ${tmp}`), /agentignore:/);
     await check('python3 -c "print(6 / 2)"');
     await check("rg -n 'foo|.|bar' ../config.json");
     await assert.rejects(check("rg TODO ."), /agentignore:/);

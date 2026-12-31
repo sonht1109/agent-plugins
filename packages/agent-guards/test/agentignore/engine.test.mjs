@@ -544,6 +544,33 @@ where k.key <> 'version'`;
     ]) blocked(projB, "Bash", { command });
   });
 
+  test("jq fields in a quoted filter are data, including in a command list", () => {
+    const filter = ".projects | to_entries | map(select((.value.disabledMcpServers // []) | length > 0) | {p: .key, d: .value.disabledMcpServers})";
+    for (const command of [
+      `jq -c '${filter}' /home/ubuntu/.claude.json; echo ---; claude --version`,
+      `jq -c '${filter}' ~/.claude.json; jq '.key' ~/.claude/settings.json | grep mcp; claude --version`,
+      '/usr/bin/jq -er ".key" plain.json',
+    ]) allowed(projB, "Bash", { command });
+  });
+
+  test("jq still checks file arguments, redirects, and executable pipelines", () => {
+    for (const command of [
+      "cat .key",
+      "cat </tmp/jq '.key'",
+      "jq -c '.key' 'server.key'",
+      "jq '.' '.key'",
+      "jq -f '.key' plain.json",
+      "jq '.key' -f plain.json",
+      "jq --from-file 'server.key' plain.json",
+      "jq --rawfile data server.key '.' plain.json",
+      "jq '.key' plain.json > 'server.key'",
+      "jq '.key' < .key",
+      "jq '.key' plain.json; cat server.key",
+      `jq -nr '"cat server.key"' | sh`,
+      `jq -nr '"cat server.key"' > script && sh script`,
+    ]) assert.match(blocked(projB, "Bash", { command }).reason, /\*\.key/);
+  });
+
   test("inline division is an operator, but literal roots are still paths", () => {
     for (const command of [
       'python3 -c "print(6 / 2)"',
@@ -811,6 +838,40 @@ describe("self protection", () => {
         path: path.join(copilotHome, "hooks", "other.json"),
         content: "{}",
       });
+    });
+
+    test("a local mktemp replacement does not move the cd directory", () => {
+      const dir = path.dirname(packageRoot());
+      const command = `cd ${dir} && t=$(mktemp .claude.json.XXXXXX) && jq '.projects |= with_entries(.value.disabledMcpServers = (((.value.disabledMcpServers // []) + ["sentry-mcp"]) | unique))' .claude.json > $t && chmod 600 $t && mv $t .claude.json && jq -c '[.projects[]] | length' .claude.json`;
+      allowed(projG, "Bash", { command });
+      allowed(projG, "Bash", { command: command.replaceAll("$t", '"$t"') });
+
+      for (const unsafe of [
+        command.replace("mv $t", `mv ${dir}`),
+        command.replace("mv $t", "mv .."),
+        command.replace("mv $t", "mv $other"),
+        command.replace("mv $t", `t=${dir} && mv $t`),
+        command.replace("mktemp ", "mktemp -d "),
+        command.replace("chmod 600 $t", "chmod 600 ."),
+        command + ` && rm -rf ${dir}`,
+        command + " && rm -rf ..",
+      ]) {
+        assert.match(blocked(projG, "Bash", { command: unsafe }).reason, /can remove or move/);
+      }
+    });
+
+    test("mktemp replacements still check paths relative to the new directory", () => {
+      const update = (file) => `cd ${root} && tmp=$(mktemp data.XXXXXX) && jq '.' data > "$tmp" && mv "$tmp" ${file}`;
+      allowed(projG, "Bash", { command: update("data") });
+      symlinkSync(configDir, path.join(root, "config-link"));
+      for (const file of ["server.key", ".agentignore", "guard-config", "config-link", "guard-state", "."]) {
+        blocked(projG, "Bash", { command: update(file) });
+      }
+      blocked(projG, "Bash", { command: update("data").replace("'.' data", "'.' server.key") });
+      const local = path.join(root, "local");
+      mkdirSync(local);
+      writeFileSync(path.join(local, ".agentignore"), "private.json\n");
+      blocked(projG, "Bash", { command: update("private.json").replace(root, local) });
     });
 
     test("a command cannot remove or move a folder that holds a locked path", () => {

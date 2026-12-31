@@ -132,6 +132,11 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       assert.equal(check("ls"), null);
       assert.equal(check("printf '%s' 'select k.key from t k'"), null);
       assert.ok(t.denied(check("printf '%s' 'text' > 'k.key'")));
+      assert.equal(check("jq -c '.key' data.json"), null);
+      assert.ok(t.denied(check("jq -c '.key' server.key")));
+      const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
+      assert.equal(check(update), null);
+      assert.ok(t.denied(check(update + ` && mv ${tmp} backup`)));
       assert.equal(check('python3 -c "print(6 / 2)"'), null);
       assert.equal(check("rg -n 'foo|.|bar' ../config.json"), null);
       assert.ok(t.denied(check("rg TODO .")));
@@ -296,6 +301,11 @@ describe("Codex command hooks", () => {
     assert.equal(before("cat README.md"), undefined);
     assert.equal(before("printf '%s' 'select k.key from t k'"), undefined);
     assert.equal(before("printf '%s' 'text' > 'k.key'").permissionDecision, "deny");
+    assert.equal(before("jq -c '.key' data.json"), undefined);
+    assert.equal(before("jq -c '.key' server.key").permissionDecision, "deny");
+    const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
+    assert.equal(before(update), undefined);
+    assert.equal(before(update + ` && rm -rf ${tmp}`).permissionDecision, "deny");
     assert.equal(before('python3 -c "print(6 / 2)"'), undefined);
     assert.equal(before("rg -n 'foo|.|bar' ../config.json"), undefined);
     assert.equal(before("rg TODO .").permissionDecision, "deny");
