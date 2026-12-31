@@ -4,6 +4,13 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] - 2026-12-31
+
+### Fixed
+
+- agentignore recognizes fields such as `.key` in simple quoted `jq` filters and still checks file arguments and redirects.
+- Self-protection no longer treats the directory in `cd` as a move target when a command creates a local file with `mktemp` and moves it into place.
+
 ## [0.4.3] - 2026-12-29
 
 ### Fixed
