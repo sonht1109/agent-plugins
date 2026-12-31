@@ -1,7 +1,7 @@
 {
   "name": "agent-guards",
-  "version": "0.4.4",
-  "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",
+  "version": "0.5.0",
+  "description": "SecretMask masks detected secrets in supported tool output and restores placeholders in tool inputs.",
   "author": {
     "name": "sonht1109"
   },
@@ -12,7 +12,6 @@
     "security",
     "secrets",
     "hooks",
-    "agentignore",
     "secretmask"
   ]
 }

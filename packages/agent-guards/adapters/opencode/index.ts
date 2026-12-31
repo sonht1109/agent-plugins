@@ -1,11 +1,9 @@
-// OpenCode plugin for agent-guards: agentignore and secretmask in one plugin.
+// OpenCode plugin for agent-guards: SecretMask.
 // OpenCode runs plugins in one process, so the secretmask sessions stay in memory.
 // The default export works with two plugin APIs:
 // - OpenCode 2 reads its "id" and calls "setup".
 // - OpenCode 1 calls "server". OpenCode 1 also calls each exported function as a
 //   plugin. Thus export only the default.
-import path from "node:path";
-import { evaluate } from "../../core/agentignore/engine.mjs";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
 import {
   buildPatternSet,
@@ -20,21 +18,6 @@ import {
   unknownPlaceholderReason,
 } from "../../core/secretmask/engine.mjs";
 import { hasPlaceholderMarker } from "../../core/secretmask/prefix.mjs";
-
-// Map OpenCode tool names and args to the names that the engine knows.
-const toEngineCall = (tool: string, args: any, directory: string) => {
-  const input = args && typeof args === "object" ? { ...args } : {};
-  let name = tool;
-  if (tool === "list") name = "ls";
-  if (tool === "apply_patch" && typeof input.patchText === "string") {
-    input.input = input.patchText;
-  }
-  const dir = [input.workdir, input.cwd].find(
-    (d) => typeof d === "string" && d.trim(),
-  );
-  const workdir = dir ? path.resolve(directory, dir) : directory;
-  return { tool: name, input, cwd: workdir };
-};
 
 const errorText = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
@@ -81,19 +64,6 @@ function createGuards(directory: string | undefined) {
   // history is redacted again.
   const redact = (session: PlaceholderSession, text: string, source: string) =>
     redactText(text, patterns, session, newRedactContext(source)).text;
-
-  // Throwing here stops the tool.
-  const guardPaths = (tool: string, args: any) => {
-    let decision;
-    try {
-      decision = evaluate(toEngineCall(tool, args, root));
-    } catch (err) {
-      // A guard error must not stop all tools. Log it and allow the call.
-      console.warn(`[agentignore] check failed: ${errorText(err)}`);
-      return;
-    }
-    if (decision?.block) throw new Error(decision.reason);
-  };
 
   // A tool must not run with a placeholder in place of a real value.
   // Returns the input with the real values.
@@ -211,7 +181,6 @@ function createGuards(directory: string | undefined) {
   };
 
   return {
-    guardPaths,
     restoreInput,
     maskParts: (msgs: any[]) => safely("mask", () => maskParts(msgs)),
     maskContent: (sessionID: unknown, msgs: any[]) =>
@@ -231,7 +200,6 @@ async function server({ directory }: { directory?: string }) {
   const guards = createGuards(directory);
   return {
     "tool.execute.before": async (input: any, output: any) => {
-      guards.guardPaths(input.tool, output?.args);
       if (output) output.args = guards.restoreInput(input?.sessionID, output.args);
     },
 
@@ -258,7 +226,6 @@ async function setup(ctx: any) {
   const guards = createGuards(ctx?.location?.directory);
   // A rejected hook stops the tool call.
   await ctx.tool.hook("execute.before", async (event: any) => {
-    guards.guardPaths(event.tool, event.input);
     event.input = guards.restoreInput(event.sessionID, event.input);
   });
   await ctx.session.hook("context", async (event: any) => {

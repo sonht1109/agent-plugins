@@ -125,27 +125,12 @@ async function maskHistory(api: Driver, sessionID = "s1") {
 }
 
 for (const [name, load] of Object.entries(API)) {
-  test(`${name}: shell checks distinguish operators and patterns from paths`, async () => {
+  test(`${name}: leaves file access to OpenCode`, async () => {
     const api = await load();
-    const check = (command: string) => api.beforeTool("shell", { command });
-    await check("printf '%s' 'select k.key from t k'");
-    await assert.rejects(check("printf '%s' 'text' > 'k.key'"), /agentignore:/);
-    await check("jq -c '.key' data.json");
-    await assert.rejects(check("jq -c '.key' server.key"), /agentignore:/);
-    const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
-    await check(update);
-    await assert.rejects(check(update + ` && rm -rf ${tmp}`), /agentignore:/);
-    await check('python3 -c "print(6 / 2)"');
-    await check("rg -n 'foo|.|bar' ../config.json");
-    await assert.rejects(check("rg TODO ."), /agentignore:/);
-    await assert.rejects(check('node -e "console.log(6 / 2)" /'), /agentignore:/);
-  });
-
-  test(`${name}: the hook before a tool blocks a protected path`, async () => {
-    const api = await load();
-    await assert.rejects(api.beforeTool("read", { path: ".env" }), /^Error: agentignore:/);
-    await assert.rejects(api.beforeTool("shell", { command: "cat .env" }), /agentignore:/);
-    await api.beforeTool("read", { path: "README.md" });
+    await api.beforeTool("read", { path: ".env" });
+    for (const command of ["cat .env", "rg TODO .", "echo text > client.key"]) {
+      assert.deepEqual(await api.beforeTool("shell", { command }), { command });
+    }
   });
 
   test(`${name}: history is masked; a placeholder in tool input is restored`, async () => {
@@ -166,7 +151,7 @@ for (const [name, load] of Object.entries(API)) {
     assert.deepEqual(await api.system(), ["base", MASKED_SECRETS_RULE]);
   });
 
-  test(`${name}: handler errors: agentignore allows the call; secretmask stops it only with a placeholder`, async () => {
+  test(`${name}: handler errors: secretmask stops it only with a placeholder`, async () => {
     const api = await load();
     const throwing = {
       get path(): string {

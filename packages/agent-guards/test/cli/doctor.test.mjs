@@ -50,6 +50,17 @@ for (const [name, setup, warning] of [
   });
 }
 
+test("duplicate hook warnings only flag SecretMask", () => {
+  box = sandbox(["claude"]);
+  assert.equal(box.run(["install", "claude"]).status, 0);
+  const settings = path.join(box.cwd, ".claude", "settings.json");
+  fs.mkdirSync(path.dirname(settings));
+  for (const [name, duplicate] of [["other", false], ["secretmask", true]]) {
+    fs.writeFileSync(settings, JSON.stringify({ command: `node ${name}.mjs` }));
+    assert.equal(box.run(["doctor"]).stdout.includes("SecretMask runs twice"), duplicate);
+  }
+});
+
 test("shows the version and the state of each tool", () => {
   box = sandbox(["claude", "pi"]);
   fs.mkdirSync(path.join(box.home, ".copilot"));

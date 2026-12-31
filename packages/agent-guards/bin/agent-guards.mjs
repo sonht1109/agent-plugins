@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // agent-guards CLI: set up and check the guards for each agent tool.
 import * as fs from "node:fs";
-import { doctor } from "../cli/doctor.mjs";
+import { doctor, RETIREMENT_NOTICE } from "../cli/doctor.mjs";
 import { init } from "../cli/init.mjs";
 import { runAction, TOOLS } from "../cli/install.mjs";
 import { runUpdate } from "../cli/update.mjs";
@@ -14,6 +14,7 @@ const USAGE = `Usage:
   agent-guards doctor
   agent-guards --version
 
+SecretMask masks supported output. It does not restrict file access.
 After installing codex, review and trust the three hooks in /hooks.
 
 --project is only for copilot: it writes .github/hooks/agent-guards.json in the
@@ -56,6 +57,7 @@ async function main(argv) {
       console.error(USAGE);
       return 1;
     }
+    if (cmd === "install") console.error(RETIREMENT_NOTICE);
     const results = await runAction(cmd, target, { project: flags.includes("--project") });
     for (const r of results) printResult(r);
     return results.some((r) => r.status === "failed") ? 1 : 0;
@@ -66,6 +68,7 @@ async function main(argv) {
       console.error(USAGE);
       return 1;
     }
+    console.error(RETIREMENT_NOTICE);
     return runUpdate(target ?? "all", { skipGlobal: flags.includes("--skip-global"), onResult: printResult });
   }
 

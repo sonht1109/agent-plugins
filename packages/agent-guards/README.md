@@ -1,13 +1,18 @@
 # @sonht1109/agent-guards
 
-Two guards for coding agents, in one package:
-
-- **agentignore** blocks agent tool calls on protected files and folders. The rules are in `.agentignore` files, with gitignore syntax.
-- **secretmask** hides secrets from the model. It puts a placeholder like `__SECRET_PASSWORD_VALUE_1a2b3c4d5e6f__` in place of each secret in tool output, and puts the real value back before a tool runs.
+SecretMask replaces detected secrets in supported tool output with placeholders. When an agent uses a placeholder in a tool call, SecretMask restores its value before the tool runs.
 
 It works with Claude Code, Codex CLI, GitHub Copilot (CLI and VS Code), agy (the Antigravity CLI), OpenCode (1 and 2), and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
 
-This is a guard, not a sandbox. It does not catch obfuscated access, for example a path built at runtime or an exotic interpreter.
+## Upgrading from 0.4 or earlier
+
+**AgentIgnore retired in 0.5.0. This package no longer restricts file access.** Interpreting shell text as file access blocked ordinary commands and still missed some real access. SecretMask continues to reduce accidental disclosure in trusted sessions. [Coverage varies by tool](#secretmask).
+
+1. **Before upgrading**, move required restrictions to your agent's permissions or a filesystem sandbox. Cover shell commands and file tools. The built-in rules for environment files, keys and credential folders, custom read and write rules, recursive checks and protection of the hooks, config and state are gone.
+2. Run `agent-guards update` to refresh installed copies and user hooks. In each repository with Copilot project hooks, run `agent-guards install copilot --project` and review the change. Restart your tools and review Codex hooks in `/hooks`.
+3. Run `agent-guards doctor` from your project. It reports older copies, stale registrations and inactive global or ancestor `.agentignore` files. These files remain on disk. Version 0.5 ignores their contents. Pinned or older copies may still enforce them.
+
+The npm subpath `@sonht1109/agent-guards/agentignore` has been removed. Old command hook entry points temporarily print a migration notice and return no permission decision.
 
 ## Install
 
@@ -15,7 +20,7 @@ Install the CLI one time, then set up each tool:
 
 ```sh
 npm i -g @sonht1109/agent-guards
-agent-guards init            # create the global config files
+agent-guards init            # create the global SecretMask config
 agent-guards install all     # or: claude | codex | copilot | agy | opencode | pi
 agent-guards doctor          # check the setup
 ```
@@ -45,10 +50,10 @@ Notes:
 
 Run `agent-guards install codex` and open `/hooks` in a new Codex session. **Review and trust** the `SessionStart`, `PreToolUse` and `PostToolUse` commands. Codex skips untrusted hooks and can require another review after changes. `doctor` checks registration and package paths. Check trust and enabled status in Codex.
 
-- `SessionStart` explains placeholders. `PreToolUse` restores placeholders and checks file access in a single handler. This covers shell commands, all file headers and move destinations in `apply_patch`, and recognizable file tools such as MCP file reads.
+- `SessionStart` explains placeholders. `PreToolUse` restores known placeholders and rejects unknown ones by default. Calls without placeholders receive no permission decision. As required by the [Codex hook API](https://developers.openai.com/codex/hooks/), input rewrites use `permissionDecision: "allow"` with `updatedInput`.
 - For results containing secrets, `PostToolUse` returns the masked text as blocking feedback. Structured results become JSON text. The command has already run. Codex replaces its result for the model and code-mode callers can receive a rejected promise.
 - **Local display** can show restored values in the command that Codex ran. Review terminal output and recordings before sharing them, even when the model received only a placeholder.
-- Coverage depends on [Codex command hooks](https://developers.openai.com/codex/hooks/). Hosted tools, direct app calls, intermediate output from running commands and later input sent to `write_stdin` can fall outside these hooks. The guards do not sanitize logs or stored history.
+- Coverage depends on [Codex command hooks](https://developers.openai.com/codex/hooks/). Hosted tools, direct app calls, intermediate output from running commands and later input sent to `write_stdin` can fall outside these hooks. SecretMask does not sanitize logs or stored history.
 
 ## Update
 
@@ -83,59 +88,18 @@ Notes:
 | What | Path | Override |
 | --- | --- | --- |
 | Config dir | `~/.config/agent-guards/` | `$AGENT_GUARDS_CONFIG_DIR`, else `$XDG_CONFIG_HOME/agent-guards/` |
-| Global agentignore rules | `<config dir>/.agentignore` | - |
 | secretmask config | first file that exists: `$SECRETMASK_CONFIG`, `./secretmask.config.json` in the project, `<config dir>/secretmask.config.json` | `$SECRETMASK_CONFIG` |
 | secretmask state (real values) | `~/.cache/agent-guards/secretmask/` (mode 700, files 600) | `$SECRETMASK_STATE_DIR`, else `$XDG_CACHE_HOME/agent-guards/secretmask/` |
 
-`agent-guards init` copies the examples from [`examples/`](examples) into the config dir. It does not change a file that exists.
+`agent-guards init` creates a private config from [the example](examples/secretmask.config.json.example). It leaves existing files alone.
 
 A project `secretmask.config.json` holds your keywords. Do not commit it. `agent-guards doctor` warns when git tracks it or does not ignore it.
 
-## agentignore
+### Where secrets live
 
-Rules come from these files, from low to high precedence:
+OpenCode and Pi keep mappings in memory. Command hooks share session files containing **plaintext values**. Keep the state directory and config outside the filesystem visible to untrusted tools. Owner-only permissions still allow other processes running as your user to read them. Use a dedicated directory for `SECRETMASK_STATE_DIR`.
 
-1. Built-in defaults: `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.ssh/`, `.aws/`, and others. See [`examples/.agentignore.example`](examples/.agentignore.example).
-2. The global `.agentignore`. Its patterns are relative to `$HOME`.
-3. A `.agentignore` in each folder from the root down to the working folder. Each one is relative to its own folder.
-
-```text
-secrets/creds.json          pattern; a pattern with "/" is anchored, without "/" it matches at any depth
-*.pem
-/etc/shadow                 absolute path
-~/notes/                    home-relative path; a trailing "/" matches only folders
-build/   : write            ops tag: read | write | both (default: both)
-!public/key.pem             exception; the last matching line wins
-%recursive=off              turn off the recursive-read check
-# comment
-```
-
-In simple `printf` and `echo` commands, quoted text such as `'select k.key from t k'` is data. This also works when piping the text to `cat`, `tee`, `grep`, `rg`, or an SSH command that reads data with `--filename -`. The guard still checks quoted file paths such as `cat 'k.key'` and `echo text > 'client.pem'`. It checks the full text when a pipeline could run it as code or use it as a list of paths.
-
-In simple `jq` commands, a quoted filter such as `jq -c '.key' data.json` can refer to a field named `key`. The guard still checks input files, redirects and filter files passed with `-f` or `--from-file`.
-
-The guard also stops a recursive read (`grep -r`, `rg`, `tar`, a search tool) of a folder that holds a protected file.
-
-A recursive warning means the guard found a protected path during its own scan, before the command ran. For example, a scan of `/tmp` can flag `/tmp/.aws` even if the agent never named that folder. For simple `rg`, `grep -r` and `cp` commands, the guard scans input directories and skips search patterns and copy destinations. It uses a broader check when it cannot identify the inputs reliably.
-
-### Self-protection
-
-The agent cannot change or remove the guard files. These paths are always protected, and a `!` line cannot remove the protection:
-
-- The package folder (write). The guard finds it from the real path of its own file, so a symlinked install is covered too.
-- Each `.agentignore` file, also one that does not exist yet (write).
-- The global `secretmask.config.json` and the secretmask state dir (read and write).
-- The Copilot launcher: `~/.copilot/hooks/agent-guards/` and `~/.copilot/hooks/agent-guards.json` (write).
-- The Codex user hooks file (`$CODEX_HOME/hooks.json` or `~/.codex/hooks.json`) is write-protected.
-- The agy hooks file: `~/.gemini/config/hooks.json` (write).
-
-A shell command that removes, moves, or changes the mode of a parent folder of a write-protected path above is also blocked, for example `rm -rf ~/.config` or `mv ~/.copilot/hooks x`. If the package is in a project `node_modules`, this also blocks `rm -rf node_modules` in that project.
-
-For a simple replacement such as `cd /work && t=$(mktemp data.XXXXXX) && jq '.' data > "$t" && mv "$t" data`, the guard checks the files relative to `/work`. It also recognizes an optional `chmod` on the temporary file. If it cannot follow the variable safely, it checks the whole command together.
-
-In quoted inline code such as `python3 -c "print(6 / 2)"`, the guard treats the division sign as an operator. A literal path such as `'/'` inside the code still gets checked.
-
-This protection covers files only. The agent can still run commands that turn the guard off, for example `agent-guards uninstall`, `claude plugin disable`, or `pi remove`, and it can edit the tool configs (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.pi/agent/settings.json`). Use the permission settings of your tool to block these commands if you need to.
+New configs use a one-hour lifetime. Existing settings are preserved. Hooks clean up expired mappings during use and sweep stale session files when a new session saves mappings. There is no background deletion timer. SecretMask omits recognizable session dumps from supported output, but partial or transformed output can still expose values.
 
 ## secretmask
 
@@ -147,7 +111,7 @@ The config adds your own rules. They work only when `"enabled": true`:
 {
   "enabled": true,
   "block_unknown_placeholders": true,
-  "session": { "ttl": "12h", "max_mappings": 100000 },
+  "session": { "ttl": "1h", "max_mappings": 100000 },
   "patterns": {
     "keywords": [{ "value": "my-internal-word", "category": "INTERNAL" }],
     "regex": [{ "pattern": "acct-[0-9]{8}", "category": "ACCOUNT" }],
@@ -178,7 +142,6 @@ What each tool supports:
 
 | Failure | Result |
 | --- | --- |
-| The agentignore check fails | The error goes to stderr. The call continues |
 | secretmask cannot restore placeholders | The call is denied if its input has `__SECRET_` or `__VG_`. Else it continues |
 | secretmask cannot mask the output | The output passes through without masking |
 | The Copilot launcher cannot find the package | A warning on stderr. The call continues |
@@ -187,13 +150,14 @@ What each tool supports:
 
 ## Known limits
 
+- Review tool permissions and destinations independently. A command using a placeholder receives the actual secret and can save or transmit it. Use separate controls for command approval and data transfers.
+- Unrecognized, split or encoded secrets can pass through. Hooks cannot sanitize output they never receive, including some streams, errors and logs.
 - Windows is not supported. The hooks use `sh`.
-- Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, the guards run twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.
+- Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, SecretMask runs twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.
 - Pi: the output of a user `!command` (`bashExecution` messages) is not masked before it goes to the model.
 - OpenCode 2: a placeholder in a reply of the model is not restored, so you see the placeholder. The masked history also goes into compaction and title requests.
 - agy: when a tool output is too long, agy saves the full output to a file and gives the model a short preview. The preview is masked. The file is not, but when the agent reads it, the read is masked.
 - agy: in headless mode (`agy -p`), a denied tool call stops the run.
-- The shell check reads the command words. It does not expand variables, so `rm -rf $HOME/.config` is not blocked.
 - A Claude Code, Codex CLI, Copilot, or agy hook runs a new process for each tool call. The secretmask state is kept in the state dir between calls.
 
 ## Credits

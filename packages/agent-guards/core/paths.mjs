@@ -7,7 +7,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PACKAGE_NAME = "@sonht1109/agent-guards";
-export const AGENTIGNORE_FILE = ".agentignore";
 export const SECRETMASK_CONFIG_FILE = "secretmask.config.json";
 
 // The XDG spec says that a relative value is not valid. Ignore it.

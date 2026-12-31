@@ -14,7 +14,7 @@
     {
       "name": "agent-guards",
       "source": "./packages/agent-guards",
-      "description": "Guards for coding agents: agentignore blocks access to protected files, secretmask hides secrets from the model.",
+      "description": "SecretMask masks detected secrets in supported tool output and restores placeholders in tool inputs.",
       "license": "MIT"
     }
   ]

@@ -4,6 +4,17 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-31
+
+### Removed
+
+- **Breaking change.** AgentIgnore has retired. Built-in and custom file rules, recursive checks, self-protection and the `./agentignore` export are gone. Move file restrictions to native permissions or a sandbox before upgrading. See the [migration guide](README.md#upgrading-from-04-or-earlier).
+
+### Changed
+
+- All adapters now run SecretMask alone. `init` creates only the SecretMask config. `doctor` reports inactive rule files and obsolete hooks. Existing rule files remain untouched.
+- SecretMask omits recognizable session dumps from supported output. Expired mappings are cleaned up on restoration. New example configs use a one-hour lifetime.
+
 ## [0.4.4] - 2026-12-31
 
 ### Fixed
@@ -93,6 +104,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - Adapters for Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi.
 - CLI: `init`, `install`, `uninstall`, and `doctor`.
 
+[0.5.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.4.4...agent-guards@v0.5.0
 [0.4.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.3.1...agent-guards@v0.4.0
 [0.3.1]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.3.0...agent-guards@v0.3.1
 [0.3.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.2.0...agent-guards@v0.3.0

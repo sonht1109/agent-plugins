@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import {
-  AGENTIGNORE_FILE,
   configDir,
   copilotHooksFile,
   globalFile,
@@ -72,16 +71,27 @@ export function projectConfigWarning(cwd) {
   return "";
 }
 
-function fileMentions(file, words) {
+function fileMentions(file, name) {
   try {
     const text = fs.readFileSync(file, "utf8");
-    return words.some((w) => text.includes(w));
+    return text.includes(name);
   } catch {
     return false;
   }
 }
 
-const KIT_HOOK_NAMES = ["agentignore-guard.mjs", "vibeguard.mjs", "secretmask.mjs"];
+export const RETIREMENT_NOTICE =
+  "AgentIgnore retired in 0.5.0. Built-in file protections and .agentignore rules are no longer enforced. " +
+  "Set file permissions separately, including for SecretMask config and state.";
+
+function retiredRules(cwd) {
+  const files = new Set([globalFile(".agentignore")]);
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    files.add(path.join(dir, ".agentignore"));
+    if (dir === path.dirname(dir)) break;
+  }
+  return [...files].filter((file) => fs.existsSync(file));
+}
 
 function copilotState(cwd, warnings) {
   const lines = [];
@@ -102,12 +112,16 @@ function copilotState(cwd, warnings) {
   }
   const projectFile = path.join(cwd, PROJECT_HOOKS_FILE);
   if (fs.existsSync(projectFile)) lines.push(`project hooks: ${projectFile}`);
+  for (const [file, option] of [[hooksFile, ""], [projectFile, " --project"]]) {
+    if (fileMentions(file, "agentignore"))
+      warnings.push(`Retired hook in ${file}. Run "agent-guards install copilot${option}"`);
+  }
   const kitHooks = path.join(cwd, ".github", "hooks", "hooks.json");
   if (
     (fs.existsSync(hooksFile) || fs.existsSync(projectFile)) &&
-    fileMentions(kitHooks, KIT_HOOK_NAMES)
+    fileMentions(kitHooks, "secretmask.mjs")
   ) {
-    warnings.push(`${kitHooks} also runs guard hooks. The guards run twice`);
+    warnings.push(`${kitHooks} also runs guard hooks. SecretMask runs twice`);
   }
   return lines.join("; ");
 }
@@ -122,8 +136,8 @@ function claudeState(cwd, warnings) {
     return `plugin installed (disabled), ${versionText(plugin.version)}`;
   }
   const settings = path.join(cwd, ".claude", "settings.json");
-  if (fileMentions(settings, KIT_HOOK_NAMES))
-    warnings.push(`${settings} also runs guard hooks. The guards run twice`);
+  if (fileMentions(settings, "secretmask.mjs"))
+    warnings.push(`${settings} also runs guard hooks. SecretMask runs twice`);
   return `plugin installed, ${versionText(plugin.version)}`;
 }
 
@@ -150,6 +164,8 @@ function agyState(warnings) {
     warnings.push(`The agy hook "${AGY_HOOK_NAME}" is disabled, so no guard runs. Run "agent-guards install agy"`);
     return `hooks in ${file} (disabled)`;
   }
+  if (JSON.stringify(entry.PreToolUse ?? []).includes("agentignore.mjs"))
+    warnings.push(`Retired hook in ${file}. Run "agent-guards install agy"`);
   const root = agyHookRoot(entry.SessionStart?.[0]?.command);
   if (!root || !fs.existsSync(path.join(root, "adapters", "agy"))) {
     warnings.push(`agy hooks point to a missing package. Run "agent-guards install agy" again`);
@@ -187,11 +203,10 @@ export function doctor({ cwd = process.cwd() } = {}) {
   const lines = [];
   lines.push(`agent-guards ${packageVersion()}`, `  package: ${packageRoot()}`, "");
 
-  const ignoreFile = globalFile(AGENTIGNORE_FILE);
-  const ignoreExists = fs.existsSync(ignoreFile);
   lines.push("Config");
   lines.push(`  config dir: ${configDir()}`);
-  lines.push(`  agentignore: ${ignoreFile}${ignoreExists ? "" : " (missing)"}`);
+  lines.push(`  ${RETIREMENT_NOTICE}`);
+  for (const file of retiredRules(cwd)) warnings.push(`Inactive rule file: ${file}`);
 
   const config = loadConfig(cwd);
   const patterns = config.patterns ?? {};
@@ -207,8 +222,8 @@ export function doctor({ cwd = process.cwd() } = {}) {
     // The state dir does not exist yet.
   }
   lines.push(`  state dir: ${stateDir()} (${sessions} session files)`, "");
-  if (!ignoreExists || !fs.existsSync(globalFile(SECRETMASK_CONFIG_FILE)))
-    warnings.push(`Global config files are missing. Run "agent-guards init"`);
+  if (!fs.existsSync(globalFile(SECRETMASK_CONFIG_FILE)))
+    warnings.push(`Global SecretMask config is missing. Run "agent-guards init"`);
 
   const projectWarning = projectConfigWarning(cwd);
   if (projectWarning) warnings.push(projectWarning);

@@ -61,13 +61,26 @@ describe("init", () => {
     for (let i = 0; i < 2; i++) {
       const r = box.run(["init"]);
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stdout, /kept\s+.*\.agentignore/);
+      assert.doesNotMatch(r.stdout, /\.agentignore/);
       assert.match(r.stdout, i === 0 ? /created .*secretmask\.config\.json/ : /kept\s+.*secretmask/);
     }
     assert.equal(fs.readFileSync(path.join(dir, ".agentignore"), "utf8"), "my-rules\n");
     const config = path.join(dir, "secretmask.config.json");
     assert.deepEqual(readJson(config), readJson(path.join(ROOT, "examples/secretmask.config.json.example")));
     assert.equal(fs.statSync(config).mode & 0o077, 0);
+  });
+
+  test("only initializes SecretMask and reports inactive rules without printing them", () => {
+    box = sandbox();
+    const dir = path.join(box.home, ".config", "agent-guards");
+    assert.equal(box.run(["init"]).status, 0);
+    assert.deepEqual(fs.readdirSync(dir), ["secretmask.config.json"]);
+    for (const parent of [dir, box.cwd])
+      fs.writeFileSync(path.join(parent, ".agentignore"), "private-pattern\n");
+    const result = box.run(["doctor"]);
+    assert.match(result.stdout, /no longer enforced/);
+    assert.equal(result.stdout.match(/Inactive rule file:/g).length, 2);
+    assert.doesNotMatch(result.stdout, /private-pattern|Run "agent-guards init"/);
   });
 
   test("reports a file it cannot create and exits 1", () => {
@@ -125,6 +138,8 @@ describe("install", () => {
     const hooks = readJson(path.join(box.home, ".copilot/hooks/agent-guards.json"));
     assert.equal(hooks.version, 1);
     assert.deepEqual(Object.keys(hooks.hooks), ["sessionStart", "preToolUse", "postToolUse"]);
+    assert.equal(hooks.hooks.preToolUse.length, 1);
+    assert.match(hooks.hooks.preToolUse[0].command, /secretmask pre$/);
     const launcherDir = path.join(box.home, ".copilot/hooks/agent-guards");
     assert.equal(fs.readFileSync(path.join(launcherDir, "package-root"), "utf8"), `${ROOT}\n`);
 
@@ -143,7 +158,8 @@ describe("install", () => {
     const agy = readJson(path.join(box.home, ".gemini/config/hooks.json"))["agent-guards"];
     assert.deepEqual(Object.keys(agy), ["SessionStart", "PreToolUse", "PostToolUse"]);
     assert.equal(agy.PreToolUse[0].matcher, "*");
-    assert.equal(agy.PreToolUse[0].hooks.length, 2);
+    assert.equal(agy.PreToolUse[0].hooks.length, 1);
+    assert.match(agy.PreToolUse[0].hooks[0].command, /secretmask\.mjs" pre$/);
     const agyRun = spawnSync("sh", ["-c", agy.SessionStart[0].command], {
       input: "{}",
       env: { ...box.env, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
@@ -233,7 +249,7 @@ describe("install", () => {
     assert.equal(r.results.copilot.status, "ok", r.stdout);
     assert.equal(r.results.claude.status, "skipped");
     const file = path.join(box.cwd, ".github/hooks/agent-guards.json");
-    assert.equal(readJson(file).hooks.preToolUse.length, 2);
+    assert.equal(readJson(file).hooks.preToolUse.length, 1);
     assert.ok(fs.existsSync(path.join(box.home, ".copilot/hooks/agent-guards/launch.sh")));
     assert.equal(fs.existsSync(path.join(box.home, ".copilot/hooks/agent-guards.json")), false);
 
@@ -296,6 +312,26 @@ describe("update", () => {
     writeVersion(path.join(opencodeCache(), "1", "node_modules", PKG), "0.0.1");
     return box;
   }
+
+  test("refresh removes obsolete registrations and keeps other agy hooks", () => {
+    installedSandbox();
+    const copilot = path.join(box.home, ".copilot/hooks/agent-guards.json");
+    const agy = path.join(box.home, ".gemini/config/hooks.json");
+    const old = readJson(copilot);
+    old.hooks.preToolUse.unshift({ command: "launch.sh agentignore" });
+    fs.writeFileSync(copilot, JSON.stringify(old));
+    const entries = readJson(agy);
+    entries.other = { enabled: true };
+    entries["agent-guards"].PreToolUse[0].hooks.unshift({ command: "node agentignore.mjs" });
+    fs.writeFileSync(agy, JSON.stringify(entries));
+    assert.match(box.run(["doctor"]).stdout, /Retired hook/);
+    const r = box.run(["update", "all", "--skip-global"]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stderr, /no longer enforced/);
+    assert.deepEqual(readJson(agy).other, entries.other);
+    for (const file of [copilot, agy]) assert.doesNotMatch(fs.readFileSync(file, "utf8"), /agentignore/);
+    assert.doesNotMatch(box.run(["doctor"]).stdout, /Retired hook/);
+  });
 
   test("updates the global package and the copy of each tool; a second run changes nothing", () => {
     installedSandbox();

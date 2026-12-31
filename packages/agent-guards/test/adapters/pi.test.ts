@@ -79,34 +79,16 @@ test("the extension registers its handlers", () => {
   );
 });
 
-test("tool_call blocks a protected path", async () => {
+test("tool_call leaves file access to Pi", async () => {
   const { emit } = setup();
   for (const [toolName, input] of [
     ["read", { path: ".env" }],
     ["bash", { command: "cat .env" }],
     ["grep", { pattern: "x", path: "." }],
+    ["write", { path: "client.key", content: "sample" }],
   ] as const) {
-    const out = await emit("tool_call", { toolName, input: { ...input } });
-    assert.equal(out?.block, true, `${toolName} ${JSON.stringify(input)}`);
-    assert.match(out.reason, /^agentignore:/);
+    assert.equal(await emit("tool_call", { toolName, input }), undefined);
   }
-  assert.equal(await emit("tool_call", { toolName: "read", input: { path: "README.md" } }), undefined);
-});
-
-test("shell checks distinguish operators and patterns from paths", async () => {
-  const { emit } = setup();
-  const check = (command: string) => emit("tool_call", { toolName: "bash", input: { command } });
-  assert.equal(await check("printf '%s' 'select k.key from t k'"), undefined);
-  assert.equal((await check("printf '%s' 'text' > 'k.key'"))?.block, true);
-  assert.equal(await check("jq -c '.key' data.json"), undefined);
-  assert.equal((await check("jq -c '.key' server.key"))?.block, true);
-  const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
-  assert.equal(await check(update), undefined);
-  assert.equal((await check(update + ` && mv ${tmp} backup`))?.block, true);
-  assert.equal(await check('python3 -c "print(6 / 2)"'), undefined);
-  assert.equal(await check("rg -n 'foo|.|bar' ../config.json"), undefined);
-  assert.equal((await check("rg TODO ."))?.block, true);
-  assert.equal((await check('node -e "console.log(6 / 2)" /'))?.block, true);
 });
 
 test("tool_result masks text; tool_call restores the input in place", async () => {

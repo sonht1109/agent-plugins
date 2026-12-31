@@ -64,7 +64,7 @@ for (const [env, config, state] of CASES) {
   test(`config and state dirs with ${JSON.stringify(env)}`, () => {
     Object.assign(process.env, env);
     assert.equal(configDir(), config);
-    assert.equal(globalFile(".agentignore"), path.join(config, ".agentignore"));
+    assert.equal(globalFile("secretmask.config.json"), path.join(config, "secretmask.config.json"));
     assert.equal(stateDir(), state);
   });
 }

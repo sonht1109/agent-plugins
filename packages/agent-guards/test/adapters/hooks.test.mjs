@@ -54,7 +54,7 @@ function run(tool, script, args, input) {
 const TOOLS = {
   claude: {
     raw: (id) => ({ session_id: id, cwd: project, tool_name: "Bash" }),
-    blockedCall: { tool_name: "Read", tool_input: { file_path: ".env" } },
+    fileCall: { tool_name: "Read", tool_input: { file_path: ".env" } },
     pre: (raw, input) => ({ ...raw, tool_input: input }),
     post: (raw, command, text) => ({
       ...raw,
@@ -77,7 +77,7 @@ const TOOLS = {
   },
   copilot: {
     raw: (id) => ({ sessionId: id, cwd: project, toolName: "bash" }),
-    blockedCall: { toolName: "bash", toolArgs: JSON.stringify({ command: "cat .env" }) },
+    fileCall: { toolName: "bash", toolArgs: JSON.stringify({ command: "cat .env" }) },
     pre: (raw, input) => ({ ...raw, toolArgs: JSON.stringify(input) }),
     post: (raw, command, text) => ({
       ...raw,
@@ -102,7 +102,7 @@ const TOOLS = {
   },
   agy: {
     raw: (id) => ({ conversationId: id, cwd: project }),
-    blockedCall: { toolCall: { name: "read_file", args: { Path: ".env" } } },
+    fileCall: { toolCall: { name: "read_file", args: { Path: ".env" } } },
     pre: (raw, input) => ({ ...raw, toolCall: { name: "run_command", args: input } }),
     post: (raw, command, text) => ({
       ...raw,
@@ -123,24 +123,10 @@ const TOOLS = {
 
 for (const [tool, t] of Object.entries(TOOLS)) {
   describe(`${tool} adapters`, () => {
-    test("agentignore denies a protected path and allows other calls", () => {
-      const out = run(tool, "agentignore.mjs", [], { ...t.raw("ai"), ...t.blockedCall });
-      assert.ok(t.denied(out), JSON.stringify(out));
-      const check = (command) => run(tool, "agentignore.mjs", [], t.pre(
-        t.raw("ai"), tool === "agy" ? { CommandLine: command } : { command },
-      ));
-      assert.equal(check("ls"), null);
-      assert.equal(check("printf '%s' 'select k.key from t k'"), null);
-      assert.ok(t.denied(check("printf '%s' 'text' > 'k.key'")));
-      assert.equal(check("jq -c '.key' data.json"), null);
-      assert.ok(t.denied(check("jq -c '.key' server.key")));
-      const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
-      assert.equal(check(update), null);
-      assert.ok(t.denied(check(update + ` && mv ${tmp} backup`)));
-      assert.equal(check('python3 -c "print(6 / 2)"'), null);
-      assert.equal(check("rg -n 'foo|.|bar' ../config.json"), null);
-      assert.ok(t.denied(check("rg TODO .")));
-      assert.ok(t.denied(check('node -e "console.log(6 / 2)" /')));
+    test("file paths pass through SecretMask and obsolete hook registrations are neutral", () => {
+      const call = { ...t.raw("files"), ...t.fileCall };
+      assert.equal(run(tool, "secretmask.mjs", ["pre"], call), null);
+      assert.equal(run(tool, "agentignore.mjs", [], call), null);
       assert.equal(run(tool, "agentignore.mjs", [], "not json"), null);
     });
 
@@ -173,17 +159,6 @@ for (const [tool, t] of Object.entries(TOOLS)) {
       const out = run(tool, "session-start.mjs", [], { session_id: "s", cwd: project });
       assert.equal(t.context(out), MASKED_SECRETS_RULE);
       assert.match(MASKED_SECRETS_RULE, /__SECRET_<CATEGORY>/);
-    });
-
-    test("an agentignore engine error allows the call", async () => {
-      const { respond } = await import(`../../adapters/${tool}/agentignore.mjs`);
-      const engine = {
-        parseHookInput: () => {
-          throw new Error("boom");
-        },
-        evaluate: () => ({ block: true, reason: "x" }),
-      };
-      assert.equal(await respond("{}", { engine }), null);
     });
 
     test("a secretmask pre error denies only a call with a placeholder", async () => {
@@ -229,15 +204,9 @@ test("copilot: VS Code input shape is restored and denied the same way", () => {
   assert.ok(TOOLS.copilot.denied(denied));
 });
 
-test("agy: run_command is checked in its Cwd, no change prints {}, subagents share placeholders", () => {
-  // The rule is only in this folder. The agent cwd is its parent.
-  const dir = path.join(tmp, "agy-cwd");
-  fs.mkdirSync(dir);
-  fs.writeFileSync(path.join(dir, ".agentignore"), "notes.txt\n");
+test("agy: no change prints {}, subagents share placeholders", () => {
   const call = (args) => ({ conversationId: "agy-cmd", cwd: tmp, toolCall: { name: "run_command", args } });
-  const out = run("agy", "agentignore.mjs", [], call({ CommandLine: "cat notes.txt", Cwd: dir }));
-  assert.ok(TOOLS.agy.denied(out), JSON.stringify(out));
-  assert.equal(runRaw("agy", "agentignore.mjs", [], call({ CommandLine: "cat notes.txt" })), "{}");
+  assert.equal(runRaw("agy", "agentignore.mjs", [], call({})), "{}");
   assert.equal(runRaw("agy", "secretmask.mjs", ["pre"], call({ CommandLine: "ls" })), "{}");
 
   // A subagent masks with the root conversation. The parent can restore the placeholder.
@@ -296,37 +265,13 @@ describe("Codex command hooks", () => {
     assert.equal(run("codex", "agent-guards.mjs", [], "bad json"), null);
   });
 
-  test("shell, MCP, multi-file patches, move destinations and the hook file are checked", () => {
-    assert.equal(before("cat .env").permissionDecision, "deny");
-    assert.equal(before("cat README.md"), undefined);
-    assert.equal(before("printf '%s' 'select k.key from t k'"), undefined);
-    assert.equal(before("printf '%s' 'text' > 'k.key'").permissionDecision, "deny");
-    assert.equal(before("jq -c '.key' data.json"), undefined);
-    assert.equal(before("jq -c '.key' server.key").permissionDecision, "deny");
-    const update = `cd ${tmp} && t=$(mktemp data.XXXXXX) && jq '.' data > $t && mv $t data`;
-    assert.equal(before(update), undefined);
-    assert.equal(before(update + ` && rm -rf ${tmp}`).permissionDecision, "deny");
-    assert.equal(before('python3 -c "print(6 / 2)"'), undefined);
-    assert.equal(before("rg -n 'foo|.|bar' ../config.json"), undefined);
-    assert.equal(before("rg TODO .").permissionDecision, "deny");
-    assert.equal(before('node -e "console.log(6 / 2)" /').permissionDecision, "deny");
-    const mcp = request("PreToolUse", { tool_name: "mcp__fs__read_file", tool_input: { path: ".env" } });
-    assert.equal(mcp.hookSpecificOutput.permissionDecision, "deny");
-    const patch = (body) => request("PreToolUse", {
-      tool_name: "apply_patch", tool_input: { command: `*** Begin Patch\n${body}\n*** End Patch` },
-    });
-    assert.equal(patch("*** Add File: notes.txt\n+ok"), null);
-    for (const header of ["*** Add File: .env", "*** Update File: .env", "*** Delete File: .env", "*** Move to: .env"]) {
-      const denied = patch(`*** Update File: notes.txt\n${header}`);
-      assert.equal(denied.hookSpecificOutput.permissionDecision, "deny");
-    }
-    const file = path.join(tmp, "codex home", "hooks.json");
-    const r = spawnSync(process.execPath, [path.join(ROOT, "adapters/codex/agent-guards.mjs")], {
-      input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "apply_patch",
-        tool_input: { command: `*** Begin Patch\n*** Delete File: ${file}\n*** End Patch` } }),
-      env: { ...env, CODEX_HOME: path.dirname(file) }, encoding: "utf8",
-    });
-    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "deny");
+  test("shell, MCP and patch calls without placeholders return no permission decision", () => {
+    assert.equal(before("cat .env"), undefined);
+    assert.equal(before("rg TODO ."), undefined);
+    assert.equal(request("PreToolUse", { tool_name: "mcp__fs__read_file", tool_input: { path: ".env" } }), null);
+    assert.equal(request("PreToolUse", {
+      tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Delete File: .env\n*** End Patch" },
+    }), null);
   });
 
   test("masked feedback replaces only changed results, placeholders round trip within one session", () => {
@@ -341,7 +286,7 @@ describe("Codex command hooks", () => {
       hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { command: `echo ${SECRET}` },
     });
     assert.equal(before(`echo ${LEGACY}`).permissionDecision, "deny");
-    assert.equal(before(`cat .env && echo ${ph}`).permissionDecision, "deny");
+    assert.equal(before(`cat .env && echo ${ph}`).updatedInput.command, `cat .env && echo ${SECRET}`);
     const denied = request("PreToolUse", { session_id: "other", tool_input: { command: ph } });
     assert.equal(denied.hookSpecificOutput.permissionDecision, "deny");
     const nested = post({ content: [{ type: "text", text: `DB_PASSWORD=${SECRET}` }] });

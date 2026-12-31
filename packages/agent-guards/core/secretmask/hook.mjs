@@ -1,7 +1,7 @@
-// secretmask runtime for command hooks (Claude Code, GitHub Copilot).
+// secretmask runtime for command hooks (Claude Code, Codex, Copilot, agy).
 // Each hook call is a new process. Thus the session is kept in a file per agent
 // session: <state dir>/<sha256(session id)>.json, with mode 0600. The file holds the
-// real values, so the state dir must stay private (the agentignore engine blocks it).
+// real values, so isolate the state directory from untrusted tools.
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
@@ -70,7 +70,7 @@ function readSession(file, options) {
 
 function writeSession(file, session) {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(session.toJSON()), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(session.toJSON()), { mode: 0o600, flag: "wx" });
   fs.renameSync(tmp, file);
 }
 
@@ -79,7 +79,7 @@ function sweep(dir, ttlMs) {
   if (!(ttlMs > 0)) return;
   const now = Date.now();
   for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith(".json")) continue;
+    if (!/^[0-9a-f]{32}\.json$/.test(name)) continue;
     const file = path.join(dir, name);
     try {
       if (now - fs.statSync(file).mtimeMs > ttlMs) fs.rmSync(file);
@@ -100,6 +100,9 @@ function sessionOptions(config) {
 export function loadSession(sessionKey, config) {
   const session = readSession(sessionFile(sessionKey), sessionOptions(config));
   session?.cleanup();
+  // Re-read under the write lock before persisting expiry. Another hook
+  // might have added a mapping since the initial read.
+  if (session?.dirty) return updateSession(sessionKey, config, (current) => current);
   return session;
 }
 
@@ -121,7 +124,7 @@ export function updateSession(sessionKey, config, fn, warn = () => {}) {
     const session = existing ?? new PlaceholderSession(sessionOptions(config));
     session.cleanup();
     const result = fn(session);
-    if (session.dirty || !existing) {
+    if (session.dirty && locked) {
       try {
         if (!existing) sweep(dir, config.ttlMs);
         writeSession(file, session);

@@ -1,10 +1,6 @@
-// Pi extension for agent-guards: agentignore and secretmask.
+// Pi extension for agent-guards: SecretMask.
 // Pi runs extensions in one process, so the secretmask sessions stay in memory.
-// Pi blocks the tool when a tool_call handler throws. Thus each handler catches its
-// errors and decides: an agentignore error allows the call, and a secretmask error
-// blocks the call only when the input has a placeholder.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { evaluate } from "../../core/agentignore/engine.mjs";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
 import {
   buildPatternSet,
@@ -19,9 +15,6 @@ import {
   unknownPlaceholderReason,
 } from "../../core/secretmask/engine.mjs";
 import { hasPlaceholderMarker } from "../../core/secretmask/prefix.mjs";
-
-// Pi tool names that differ from the names that the engine knows.
-const TOOL_NAMES: Record<string, string> = { find: "glob" };
 
 const errorText = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
@@ -130,17 +123,6 @@ export default function agentGuards(pi: ExtensionAPI): void {
   };
 
   pi.on("tool_call", async (event: any, ctx: any) => {
-    try {
-      const decision = evaluate({
-        tool: TOOL_NAMES[event.toolName] ?? event.toolName,
-        input: event.input,
-        cwd: cwdOf(ctx),
-      });
-      if (decision?.block) return { block: true, reason: decision.reason };
-    } catch (err) {
-      warn(`agentignore check failed: ${errorText(err)}`);
-    }
-
     try {
       const input = event.input;
       if (!input || typeof input !== "object") return;

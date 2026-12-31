@@ -149,7 +149,7 @@ export function copilotHooks(launcher = path.join(copilotLauncherDir(), "launch.
     version: 1,
     hooks: {
       sessionStart: [hook("session-start")],
-      preToolUse: [hook("agentignore"), hook("secretmask pre")],
+      preToolUse: [hook("secretmask pre")],
       postToolUse: [hook("secretmask post")],
     },
   };
@@ -220,7 +220,7 @@ export function agyHooks(root = packageRoot()) {
   });
   return {
     SessionStart: [hook("session-start")],
-    PreToolUse: [{ matcher: "*", hooks: [hook("agentignore"), hook("secretmask", "pre")] }],
+    PreToolUse: [{ matcher: "*", hooks: [hook("secretmask", "pre")] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("secretmask", "post")] }],
   };
 }

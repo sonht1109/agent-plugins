@@ -51,6 +51,35 @@ describe("hook runtime", () => {
     assert.equal(handlePostToolUse(raw, { stdout: "nothing here" }), null);
   });
 
+  test("a session dump is omitted even in another session, without copying its mappings", async () => {
+    const { handlePostToolUse } = await import(HOOK);
+    const dir = env.SECRETMASK_STATE_DIR;
+    const prior = fs.readdirSync(dir);
+    handlePostToolUse({ session_id: "dump-source", cwd: tmp }, `DB_PASSWORD=${SECRET}`);
+    const files = fs.readdirSync(dir);
+    const file = files.find((name) => !prior.includes(name));
+    const dump = fs.readFileSync(path.join(dir, file), "utf8");
+    const parsed = JSON.parse(dump);
+    const raw = { session_id: "dump-reader", cwd: tmp };
+    for (const stdout of [dump, JSON.stringify(parsed, null, 2), parsed]) {
+      const result = handlePostToolUse(raw, { stdout, code: 0 });
+      assert.deepEqual(result.output, { stdout: "[SecretMask session data omitted]", code: 0 });
+    }
+    assert.deepEqual(fs.readdirSync(dir), files);
+  });
+
+  test("an expired mapping is removed from disk on restoration", async (t) => {
+    const { handlePostToolUse, handlePreToolUse } = await import(HOOK);
+    const raw = { session_id: "expired", cwd: tmp };
+    const dir = env.SECRETMASK_STATE_DIR;
+    const prior = fs.readdirSync(dir);
+    const post = handlePostToolUse(raw, `DB_PASSWORD=${SECRET}`);
+    const file = fs.readdirSync(dir).find((name) => !prior.includes(name));
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * 60 * 60 * 1000 });
+    assert.match(handlePreToolUse(raw, { command: post.output }).deny, /unknown placeholder/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).entries, []);
+  });
+
   test("a placeholder from another session is denied", async () => {
     const { handlePostToolUse, handlePreToolUse } = await import(HOOK);
     const post = handlePostToolUse(

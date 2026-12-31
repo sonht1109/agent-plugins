@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Codex runs matching handlers concurrently. Restore and check the actual input
-// in one handler so a rewrite cannot race a separate file check.
 import { isEntry, readStdin, runHook } from "../common.mjs";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
 import { hasPlaceholderMarker } from "../../core/secretmask/prefix.mjs";
@@ -22,20 +20,6 @@ async function before(raw) {
     }
   }
 
-  const tool = raw.tool_name;
-  const input = restored?.input ?? raw.tool_input;
-  try {
-    const { evaluate } = await import("../../core/agentignore/engine.mjs");
-    // Codex sends the patch body in command. The engine reads patch headers from input.
-    const args = tool === "apply_patch" ? { input: input?.command } : input;
-    const decision = evaluate({ tool, input: args, cwd: raw.cwd });
-    if (decision?.block) {
-      // A restored path may itself contain a secret.
-      return deny(restored ? "agentignore: the restored call touches a protected path" : decision.reason);
-    }
-  } catch {
-    warn("agentignore check failed");
-  }
   if (!restored) return null;
   return {
     hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: restored.input },

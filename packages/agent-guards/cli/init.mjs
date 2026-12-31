@@ -1,16 +1,14 @@
-// agent-guards init: create the missing global config files from the examples.
+// agent-guards init: create the missing global config from the example.
 // A file that exists is never changed.
 import * as fs from "node:fs";
 import path from "node:path";
 import {
-  AGENTIGNORE_FILE,
   configDir,
   packageRoot,
   SECRETMASK_CONFIG_FILE,
 } from "../core/paths.mjs";
 
 export const CONFIG_FILES = [
-  { example: ".agentignore.example", name: AGENTIGNORE_FILE, mode: 0o644 },
   // The secretmask config can hold secret keywords. Keep it private.
   {
     example: "secretmask.config.json.example",

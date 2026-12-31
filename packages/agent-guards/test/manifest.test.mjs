@@ -58,6 +58,10 @@ test("every script in hooks.json exists", () => {
       }
     }
   }
-  assert.ok(scripts.size >= 4, [...scripts].join(", "));
+  assert.equal(hooks.PreToolUse.length, 1);
+  assert.deepEqual([...scripts].sort(), [
+    "adapters/claude/secretmask.mjs", "adapters/claude/session-start.mjs", "bin/global-node.sh",
+  ]);
+  assert.equal(pkg.exports["./agentignore"], undefined);
   for (const script of scripts) exists(script);
 });

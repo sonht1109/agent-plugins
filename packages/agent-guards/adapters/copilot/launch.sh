@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stable launcher for the agent-guards Copilot hooks.
-# Usage: launch.sh <agentignore|secretmask|session-start> [pre|post]
+# Usage: launch.sh <secretmask|session-start> [pre|post]
 #
 # The file "package-root" next to this script holds the package folder.
 # If the package or the adapter is missing, warn and exit 0. Copilot CLI denies
