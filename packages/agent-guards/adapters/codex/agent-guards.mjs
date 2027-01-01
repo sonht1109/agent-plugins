@@ -42,7 +42,8 @@ export async function respond(text) {
       const { handlePostToolUse } = await import("../../core/secretmask/hook.mjs");
       const result = handlePostToolUse(raw, raw.tool_response, warn);
       if (!result) return null;
-      // Codex replaces the completed tool's result with feedback. It has no updatedToolOutput.
+      // Only a block keeps the original output out of nested code-mode calls.
+      // With continue:false, Codex 0.180.0 resolves them with the raw result.
       const reason = typeof result.output === "string" ? result.output : JSON.stringify(result.output);
       return { decision: "block", reason };
     }
