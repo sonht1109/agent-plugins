@@ -5,6 +5,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 import { globalFile, SECRETMASK_CONFIG_FILE } from "../paths.mjs";
+import { coverNotices, omitPrivateDocuments, privateDocument } from "./documents.mjs";
 import { LEGACY_PREFIX, PLACEHOLDER_PREFIX } from "./prefix.mjs";
 
 export { LEGACY_PREFIX, PLACEHOLDER_PREFIX };
@@ -268,7 +269,7 @@ export function buildPatternSet(patterns, includeConfigRules = true) {
 
   const regex = BUILTIN_SECRETS.map(compileRule);
   const errors = [];
-  for (const x of pick("regex")) {
+  for (const [index, x] of pick("regex").entries()) {
     if (!x || typeof x !== "object") continue;
     const pattern = String(x.pattern ?? "").trim();
     if (!pattern) continue;
@@ -280,8 +281,9 @@ export function buildPatternSet(patterns, includeConfigRules = true) {
       regex.push(
         compileRule({ ...peeled, category: sanitizeCategory(x.category) }),
       );
-    } catch (err) {
-      errors.push(`${pattern}: ${err.message}`);
+    } catch {
+      // RegExp errors can include the entire private pattern.
+      errors.push(`invalid patterns.regex[${index}]`);
     }
   }
 
@@ -432,16 +434,9 @@ export function newRedactContext(source = "") {
   return { source: String(source), counts: new Map() };
 }
 
-// A dumped session includes a signing key and values that may be recognizable
-// only in their original context. Never create a restorable copy of the dump.
-const SESSION_HEADER = /\{\s*"v"\s*:\s*1\s*,\s*"secret"\s*:\s*"[A-Za-z0-9+/]{43}="\s*,\s*"entries"\s*:\s*\[/;
-const HIDDEN_SESSION = "[SecretMask session data omitted]";
-
 export function redactText(input, patterns, session, ctx = newRedactContext()) {
-  const text = String(input ?? "");
+  const text = omitPrivateDocuments(String(input ?? ""));
   if (!text) return { text, matches: [] };
-
-  if (SESSION_HEADER.test(text)) return { text: HIDDEN_SESSION, matches: [] };
 
   const found = [];
   for (const rule of patterns.keywords) {
@@ -479,6 +474,7 @@ export function redactText(input, patterns, session, ctx = newRedactContext()) {
   for (let i = text.length - 1; i >= 0; i--) {
     nextPlaceholder[i] = covered[i] ? i : nextPlaceholder[i + 1];
   }
+  coverNotices(text, covered);
   const planned = [];
   for (const m of found) {
     // A match stops at an existing placeholder. The text after the placeholder is
@@ -557,18 +553,16 @@ export function unknownPlaceholderReason(unknown) {
 
 // Applies fn to each string in a JSON-like value. Returns a new value; the input does
 // not change.
-export function mapStrings(value, fn, hideSessions = false) {
+export function mapStrings(value, fn, hidePrivate = false) {
   if (typeof value === "string") return fn(value);
-  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn, hideSessions));
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn, hidePrivate));
   if (value && typeof value === "object") {
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) return value;
-    if (hideSessions && value.v === 1 && Array.isArray(value.entries) &&
-        typeof value.secret === "string" && /^[A-Za-z0-9+/]{43}=$/.test(value.secret)) {
-      return HIDDEN_SESSION;
-    }
+    const hidden = hidePrivate && privateDocument(value);
+    if (hidden) return hidden;
     const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn, hideSessions);
+    for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn, hidePrivate);
     return out;
   }
   return value;

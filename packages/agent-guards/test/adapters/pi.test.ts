@@ -7,6 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import agentGuards from "../../adapters/pi/index.ts";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
+import { numberedOutput, privateOutput } from "./private-output.mjs";
 
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
@@ -77,6 +78,22 @@ test("the extension registers its handlers", () => {
     [...handlers.keys()].sort(),
     ["before_agent_start", "context", "tool_call", "tool_result"],
   );
+});
+
+test("omits config and session dumps in text and structured output", async () => {
+  const { emit } = setup();
+  for (const [text, expected] of numberedOutput) {
+    const out = await emit("tool_result", { content: [{ type: "text", text }] });
+    assert.equal(out.content[0].text, expected);
+  }
+  for (const [json, expected] of privateOutput) {
+    const out = await emit("tool_result", {
+      content: [{ type: "text", text: json }],
+      structuredContent: { data: JSON.parse(json) },
+    });
+    assert.equal(out.content[0].text, expected);
+    assert.equal(out.structuredContent.data, expected);
+  }
 });
 
 test("tool_call leaves file access to Pi", async () => {

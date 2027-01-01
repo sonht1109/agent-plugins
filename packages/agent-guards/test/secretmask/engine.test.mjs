@@ -68,6 +68,170 @@ describe("config", () => {
   });
 });
 
+describe("private documents", () => {
+  const rules = buildPatternSet({});
+  const hidden = "[SecretMask session data omitted]";
+  const omitted = "[SecretMask config omitted]";
+
+  test("all session field orders are hidden without creating mappings", () => {
+    const writer = session();
+    redactText("DB_PASSWORD=synthetic-bare-value", rules, writer);
+    const { v, secret, entries } = writer.toJSON();
+    assert.equal(entries.length, 1);
+    const reader = session();
+    for (const obj of [
+      { v, secret, entries }, { v, entries, secret }, { secret, v, entries },
+      { secret, entries, v }, { entries, v, secret }, { entries, secret, v },
+    ]) {
+      assert.equal(redactDeep(obj, rules, reader), hidden);
+      for (const space of [0, 2]) {
+        const json = JSON.stringify(obj, null, space);
+        assert.equal(redactText(json, rules, reader).text, hidden);
+        assert.equal(redactText("output: " + json + "\n", rules, reader).text, "output: " + hidden + "\n");
+      }
+    }
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("config rules are private even when disabled, excluded or from another session", () => {
+    const reader = session();
+    const keyword = { value: 'fixture } "quoted" {', category: "TEST" };
+    for (const obj of [
+      { patterns: { keywords: [keyword] }, enabled: false },
+      { enabled: false, patterns: { _note: "migration", keywords: [keyword] } },
+      { patterns: { builtin: [], regex: [{ pattern: "fixture" }] }, enabled: false },
+      { enabled: true, patterns: { regex: [{ pattern: "fixture-[0-9]{2}" }] } },
+      { enabled: false, patterns: { exclude: ["fixture-exclusion"] } },
+      { patterns: { exclude: ["fixture-exclusion"] }, block_unknown_placeholders: true },
+      { patterns: { exclude: [keyword.value], keywords: [keyword] }, enabled: true },
+    ]) {
+      const json = JSON.stringify(obj, null, 2);
+      assert.deepEqual(redactDeep({ a: [obj, json], b: 3 }, rules, reader), { a: [omitted, omitted], b: 3 });
+      const wrapper = { status: "ok", config: obj, count: 2 };
+      assert.deepEqual(JSON.parse(redactText(JSON.stringify(wrapper), rules, reader).text),
+        redactDeep(wrapper, rules, reader));
+      assert.equal(redactText(json + "\n" + json, rules, reader).text, omitted + "\n" + omitted);
+    }
+    assert.equal(reader.forward.size, 0);
+    const result = redactText("DB_PASSWORD=synthetic-bare-value\n" +
+      JSON.stringify({ patterns: { keywords: [keyword] } }), rules, reader);
+    assert.equal(result.text.includes("synthetic-bare-value"), false);
+    assert.ok(result.text.endsWith(omitted));
+    assert.equal(reader.forward.size, 1);
+  });
+
+  test("complete documents in logs survive stray braces, quotes and invalid wrappers", () => {
+    const reader = session();
+    const { secret, entries, v } = reader.toJSON();
+    for (const [obj, expected] of [
+      [{ entries, secret, v }, hidden],
+      [{ $schema: "local", enabled: false, patterns: { keywords: [{ value: "fixture" }] } }, omitted],
+      [{ patterns: { keywords: [{ value: "fixture" }] } }, omitted],
+    ]) {
+      for (const prefix of ["starting {\n", 'odd "', 'start { "unfinished\n', "Result { data: "]) {
+        const out = redactText(prefix + JSON.stringify(obj) + " } end", rules, reader).text;
+        assert.ok(out.includes(expected), prefix);
+        assert.ok(out.startsWith(prefix) && out.endsWith(" } end"));
+        assert.ok(!out.includes(secret) && !out.includes("fixture"));
+      }
+    }
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("numbered reads preserve surrounding lines and handle escaped field names", () => {
+    const reader = session();
+    const config = JSON.stringify({ enabled: true, patterns: { exclude: ["fixture"] } }, null, 2)
+      .replace("patterns", "p\\u0061tterns");
+    for (const separator of [": ", "\t", "→"]) {
+      const numbered = config.split("\n").map((line, i) => "  " + (10 + i) + separator + line).join("\r\n");
+      assert.equal(redactText("start\n" + numbered + "\nend", rules, reader).text,
+        "start\n  10" + separator + omitted + "\nend");
+    }
+  });
+
+  test("deep directory listings and ordinary nested patterns survive the parse budget", () => {
+    const reader = session();
+    for (const field of ['"entries":[', '"patterns":{}, "child":[']) {
+      const tree = ('{"name":"dir",' + field).repeat(24) + JSON.stringify("a".repeat(16384)) + "]}".repeat(24);
+      assert.equal(redactText(tree, rules, reader).text, tree);
+    }
+  });
+
+  test("truncated escaped strings are scanned in bounded time", () => {
+    const malformed = '{"stdout":"patterns ' + '\\"'.repeat(100000);
+    const start = performance.now();
+    assert.equal(redactText(malformed, rules, session()).text, malformed);
+    assert.ok(performance.now() - start < 5000);
+  });
+
+  test("unrelated glob and lint reports keep all their fields", () => {
+    const reader = session();
+    const lint = { enabled: true, patterns: { include: ["src/**"], exclude: ["dist/**"] } };
+    for (const obj of [lint, { name: "demo", lint }, { patterns: { exclude: ["build/**"] } }]) {
+      const text = JSON.stringify(obj, null, 2);
+      assert.equal(redactText(text, rules, reader).text, text);
+      assert.deepEqual(redactDeep(obj, rules, reader), obj);
+    }
+  });
+
+  test("an encoded document is omitted without touching neighboring strings or notices", () => {
+    const reader = session();
+    const patterns = buildPatternSet({ keywords: [{ value: "config" }], regex: [{ pattern: "SecretMask" }] });
+    const config = { enabled: true, patterns: { exclude: ["synthetic"] } };
+    const obj = { stdout: JSON.stringify(config), stderr: "ok" };
+    const out = redactText(JSON.stringify(obj), patterns, reader).text;
+    assert.deepEqual(JSON.parse(out), { stdout: omitted, stderr: "ok" });
+    assert.equal(redactText(out, patterns, reader).text, out);
+    assert.equal(redactText(JSON.stringify(reader.toJSON()), patterns, reader).text, hidden);
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("punctuation after a quoted dump does not prevent decoding", () => {
+    const reader = session();
+    const { entries, secret, v } = reader.toJSON();
+    for (const [obj, notice] of [
+      [{ enabled: true, patterns: { exclude: ["fixture"] } }, omitted],
+      [{ entries, secret, v }, hidden],
+    ]) {
+      const encoded = JSON.stringify(JSON.stringify(obj));
+      for (const suffix of [")", "; retrying", "."]) {
+        const result = redactText("log(" + encoded + suffix, rules, reader);
+        assert.equal(result.text, "log(" + JSON.stringify(notice) + suffix);
+      }
+      const first = JSON.stringify(JSON.stringify({ id: 1 }));
+      for (const prefix of ["request(" + first + "); response(", '5" log(']) {
+        assert.equal(redactText(prefix + encoded + ")", rules, reader).text,
+          prefix + JSON.stringify(notice) + ")");
+      }
+    }
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("large nested input does not recurse or reparse every containing object", () => {
+    const reader = session();
+    const depth = 10000;
+    const json = '{"payload":'.repeat(depth) + JSON.stringify(reader.toJSON()) + "}".repeat(depth);
+    const start = performance.now();
+    const out = redactText(json, rules, reader).text;
+    assert.ok(out.includes(hidden));
+    assert.equal(out.length, json.length - JSON.stringify(reader.toJSON()).length + hidden.length + 2);
+    const many = '{"v":1,"secret":"x","entries":[],"child":'.repeat(depth) + json + "}".repeat(depth);
+    assert.ok(redactText(many, rules, reader).text.includes("omitted]"));
+    assert.ok(performance.now() - start < 5000);
+  });
+
+  test("ordinary output stays readable and truncated session headers stay hidden", () => {
+    const reader = session();
+    const truncated = JSON.stringify(reader.toJSON()).slice(0, -2);
+    assert.equal(redactText(truncated, rules, reader).text, hidden);
+    for (const text of [
+      '{"patterns":{"keywords":["search"]}}',
+      '{"entries":[],"v":1,"secret":"short"}',
+      'not JSON {"patterns": bad}',
+    ]) assert.equal(redactText(text, rules, reader).text, text);
+  });
+});
+
 describe("pattern set", () => {
   test("every built-in pattern compiles, has a category and is unique", () => {
     assert.ok(BUILTIN_SECRETS.length >= 20);
@@ -96,9 +260,9 @@ describe("pattern set", () => {
   });
 
   test("a bad config regex is skipped and reported", () => {
-    const set = buildPatternSet({ regex: [{ pattern: "(", category: "x" }] });
+    const set = buildPatternSet({ regex: [null, {}, { pattern: "private-text(", category: "x" }] });
     assert.equal(set.regex.length, BUILTIN_SECRETS.length);
-    assert.equal(set.errors.length, 1);
+    assert.deepEqual(set.errors, ["invalid patterns.regex[2]"]);
   });
 
   test("inline (?i) flag is peeled", () => {

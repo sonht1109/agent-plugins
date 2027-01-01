@@ -9,6 +9,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
+import { numberedOutput, privateOutput } from "./private-output.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SECRET = "S3cr3tP4ssw0rd123";
@@ -123,6 +124,13 @@ const TOOLS = {
 
 for (const [tool, t] of Object.entries(TOOLS)) {
   describe(`${tool} adapters`, () => {
+    test("omits config and session dumps", () => {
+      for (const [json, expected] of [...privateOutput, ...numberedOutput]) {
+        const post = t.post(t.raw("private"), "read", json);
+        assert.equal(t.masked(run(tool, "secretmask.mjs", ["post"], post)), expected);
+      }
+    });
+
     test("file paths pass through SecretMask and obsolete hook registrations are neutral", () => {
       const call = { ...t.raw("files"), ...t.fileCall };
       assert.equal(run(tool, "secretmask.mjs", ["pre"], call), null);
@@ -276,6 +284,7 @@ describe("Codex command hooks", () => {
 
   test("masked feedback replaces only changed results, placeholders round trip within one session", () => {
     const post = (tool_response) => request("PostToolUse", { tool_input: { command: "test" }, tool_response });
+    for (const [json, expected] of [...privateOutput, ...numberedOutput]) assert.equal(post(json).reason, expected);
     assert.equal(post("plain text"), null);
     const masked = post(`DB_PASSWORD=${SECRET}`);
     assert.equal(masked.decision, "block");

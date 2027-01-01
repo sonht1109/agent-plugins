@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- SecretMask omits recognizable session and config dumps in structured and serialized JSON regardless of property order. Invalid regex warnings report the rule index without printing the pattern.
+
 ## [0.5.0] - 2026-12-31
 
 ### Removed

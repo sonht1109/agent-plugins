@@ -99,7 +99,13 @@ A project `secretmask.config.json` holds your keywords. Do not commit it. `agent
 
 OpenCode and Pi keep mappings in memory. Command hooks share session files containing **plaintext values**. Keep the state directory and config outside the filesystem visible to untrusted tools. Owner-only permissions still allow other processes running as your user to read them. Use a dedicated directory for `SECRETMASK_STATE_DIR`.
 
-New configs use a one-hour lifetime. Existing settings are preserved. Hooks clean up expired mappings during use and sweep stale session files when a new session saves mappings. There is no background deletion timer. SecretMask omits recognizable session dumps from supported output, but partial or transformed output can still expose values.
+New configs use a one-hour lifetime. Existing settings are preserved. Hooks clean up expired mappings during use and sweep stale session files when a new session saves mappings. There is no background deletion timer.
+
+In supported output, SecretMask replaces recognizable session and config dumps with a fixed notice that cannot restore the original values. It checks complete JSON objects regardless of property order, including line-numbered reads and JSON inside one layer of JSON strings. It keeps surrounding log text and sibling fields.
+
+SecretMask recognizes keyword and regex rule objects even when disabled. An exclusion list alone is ambiguous. Include a boolean `enabled` or `block_unknown_placeholders` in exclusion-only configs. Unrelated include/exclude globs are left alone. On deeply nested input, SecretMask limits repeated parsing and can omit an object with the expected fields before validating every value.
+
+Individual fields, incomplete documents, other formats and further encoding can still expose values. Malformed surrounding text, especially unmatched quotes, can interfere with detection. Protect the files separately.
 
 ## secretmask
 
