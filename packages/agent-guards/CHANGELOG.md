@@ -4,11 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.1] - 2027-01-01
 
 ### Fixed
 
-- SecretMask omits recognizable session and config dumps in structured and serialized JSON regardless of property order. Invalid regex warnings report the rule index without printing the pattern.
+- SecretMask omits recognizable session and config dumps regardless of JSON property order, including line-numbered reads and JSON inside a quoted string. Surrounding text and sibling fields stay readable.
+- Invalid regex warnings report the rule index without printing the pattern.
 
 ## [0.5.0] - 2026-12-31
 
@@ -110,6 +111,7 @@ The versions follow [Semantic Versioning](https://semver.org/).
 - Adapters for Claude Code, GitHub Copilot (CLI and VS Code), OpenCode, and Pi.
 - CLI: `init`, `install`, `uninstall`, and `doctor`.
 
+[0.5.1]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.5.0...agent-guards@v0.5.1
 [0.5.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.4.4...agent-guards@v0.5.0
 [0.4.0]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.3.1...agent-guards@v0.4.0
 [0.3.1]: https://github.com/sonht1109/agent-plugins/compare/agent-guards@v0.3.0...agent-guards@v0.3.1
