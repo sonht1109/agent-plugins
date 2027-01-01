@@ -536,6 +536,53 @@ describe("detection", () => {
   });
 });
 
+describe("JSON attribute names", () => {
+  const rules = buildPatternSet({});
+  const attribute = "telemetry.sdk.version";
+
+  test("lowercase dotted names in key stay readable without creating mappings", () => {
+    const reader = session();
+    for (const key of [attribute, "db.connection_string", "db.connection.string",
+      "http.response_content_length_uncompressed", "http.response_content_lenght_uncompressedd"]) {
+      for (const tag of [{ key }, { key, value: "demo" }, { value: "demo", key }]) {
+        const json = JSON.stringify(tag, null, 2);
+        const data = { tag, json, stdout: JSON.stringify([tag]) };
+        assert.deepEqual(redactDeep(data, rules, reader), data);
+      }
+    }
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("the exception is limited to a complete dotted value under the exact JSON key", () => {
+    for (const text of [
+      "key=" + attribute, "key: " + attribute,
+      ...["KEY", "access", "refresh", "SIGNING_KEY", "ENCRYPTION_KEY", "SECRET_KEY",
+        "api_key", "AWS_SECRET_ACCESS_KEY"].map((name) => JSON.stringify({ [name]: attribute })),
+      ...["Telemetry.sdk.version", attribute + "-suffix", attribute + " extra",
+        "abc123".repeat(6), "a".repeat(64)].map((key) => JSON.stringify({ key })),
+    ]) {
+      assert.equal(redactText(text, rules, session()).matches[0]?.category, "SENSITIVE_VALUE", text);
+    }
+  });
+
+  test("token formats, custom keywords and custom regexes still take precedence", () => {
+    for (const [key, category] of [["hvs." + "a".repeat(24), "VAULT_TOKEN"],
+      ["dp.pt." + "a".repeat(24), "DOPPLER_TOKEN"]]) {
+      assert.equal(redactText(JSON.stringify({ key }), rules, session()).matches[0]?.category, category);
+    }
+    for (const config of [
+      { keywords: [{ value: attribute, category: "CUSTOM" }] },
+      { regex: [{ pattern: "telemetry\\.sdk\\.version", category: "SENSITIVE_VALUE" }] },
+    ]) {
+      const reader = session();
+      const json = JSON.stringify({ key: attribute });
+      const out = redactText(json, buildPatternSet(config), reader);
+      assert.ok(!out.text.includes(attribute));
+      assert.equal(restoreText(out.text, reader), json);
+    }
+  });
+});
+
 describe("session", () => {
   test("a secret repeated in one text gets one placeholder at each place", () => {
     const s = session();

@@ -1,4 +1,9 @@
 // Synthetic examples shared by the adapter tests.
+export const telemetryOutput = JSON.stringify([
+  { key: "telemetry.sdk.version", value: "1.2" },
+  { value: "demo", key: "db.connection_string" },
+]);
+
 export const privateOutput = [
   [
     JSON.stringify([["__SECRET", "TEST", "0123456789ab__"].join("_"), "fixture", 1234]),

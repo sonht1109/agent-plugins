@@ -59,7 +59,7 @@ Notes:
 Run `agent-guards install codex` and open `/hooks` in a new Codex session. **Review and trust** the `SessionStart`, `PreToolUse` and `PostToolUse` commands. Codex skips untrusted hooks and can require another review after changes. `doctor` checks registration and package paths. Check trust and enabled status in Codex.
 
 - `SessionStart` explains placeholders. `PreToolUse` restores known placeholders and rejects unknown ones by default. Calls without placeholders receive no permission decision. As required by the [Codex hook API](https://developers.openai.com/codex/hooks/), input rewrites use `permissionDecision: "allow"` with `updatedInput`.
-- For results containing secrets, `PostToolUse` returns the masked text as blocking feedback. Structured results become JSON text. The command has already run. Codex replaces its result for the model and code-mode callers can receive a rejected promise.
+- When SecretMask changes a result, Codex may show **PostToolUse blocked**. The command has already run. Codex replaces the original result with the masked text, and code-mode callers can receive a rejected promise. Check for side effects before retrying. A **PreToolUse** denial stops the call before it runs.
 - **Local display** can show restored values in the command that Codex ran. Review terminal output and recordings before sharing them, even when the model received only a placeholder.
 - Coverage depends on [Codex command hooks](https://developers.openai.com/codex/hooks/). Hosted tools, direct app calls, intermediate output from running commands and later input sent to `write_stdin` can fall outside these hooks. SecretMask does not sanitize logs or stored history.
 
@@ -125,6 +125,8 @@ Individual fields, incomplete documents, other formats and further encoding can 
 ## secretmask
 
 Built-in rules for well-known credentials are always on: cloud keys, API tokens, private keys, JWTs, passwords in URLs, `password=...` values, and others. A config cannot turn them off.
+
+In JSON text, the generic credential rule leaves lowercase dotted attribute names such as `"key": "telemetry.sdk.version"` visible. This applies only to the exact field `"key"`. Known token formats and custom rules still apply. If a real secret has this shape, add a custom keyword or regex to mask it.
 
 The config adds your own rules. They work only when `"enabled": true`:
 

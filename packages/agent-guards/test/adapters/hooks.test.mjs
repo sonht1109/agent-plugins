@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput } from "./private-output.mjs";
+import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SECRET = "S3cr3tP4ssw0rd123";
@@ -126,6 +126,11 @@ const TOOLS = {
 
 for (const [tool, t] of Object.entries(TOOLS)) {
   describe(`${tool} adapters`, () => {
+    test("telemetry labels alone do not rewrite a tool result", () => {
+      const post = t.post(t.raw("tags"), "read", telemetryOutput);
+      assert.equal(run(tool, "secretmask.mjs", ["post"], post), null);
+    });
+
     test("recovers from a deleted master key without restarting the agent", () => {
       const raw = t.raw(tool + "-reset");
       const post = () => t.masked(run(tool, "secretmask.mjs", ["post"],
@@ -298,6 +303,16 @@ describe("Codex command hooks", () => {
     assert.equal(request("PreToolUse", {
       tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Delete File: .env\n*** End Patch" },
     }), null);
+  });
+
+  test("telemetry alone produces no block, but a neighboring password still does", () => {
+    const post = (tool_response) => request("PostToolUse", { tool_response });
+    assert.equal(post(telemetryOutput), null);
+    const mixed = post(telemetryOutput + "\nDB_PASSWORD=" + SECRET);
+    assert.equal(mixed.decision, "block");
+    assert.ok(mixed.reason.startsWith(telemetryOutput));
+    assert.match(mixed.reason, PLACEHOLDER);
+    assert.ok(!mixed.reason.includes(SECRET));
   });
 
   test("masked feedback replaces only changed results, placeholders round trip within one session", () => {

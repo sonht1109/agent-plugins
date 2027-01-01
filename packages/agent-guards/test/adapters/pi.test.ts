@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import agentGuards from "../../adapters/pi/index.ts";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput } from "./private-output.mjs";
+import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
 
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
@@ -78,6 +78,14 @@ test("the extension registers its handlers", () => {
     [...handlers.keys()].sort(),
     ["before_agent_start", "context", "tool_call", "tool_result"],
   );
+});
+
+test("telemetry labels do not rewrite text or structured output", async () => {
+  const { emit } = setup();
+  assert.equal(await emit("tool_result", {
+    content: [{ type: "text", text: telemetryOutput }],
+    structuredContent: JSON.parse(telemetryOutput),
+  }), undefined);
 });
 
 test("omits config and session dumps in text and structured output", async () => {

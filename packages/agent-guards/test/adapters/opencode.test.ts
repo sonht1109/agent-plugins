@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import plugin from "../../adapters/opencode/index.ts";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput } from "./private-output.mjs";
+import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
 
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
@@ -126,6 +126,11 @@ async function maskHistory(api: Driver, sessionID = "s1") {
 }
 
 for (const [name, load] of Object.entries(API)) {
+  test(`${name}: telemetry labels stay readable in tool history`, async () => {
+    const api = await load();
+    assert.equal((await api.mask("tags", "read", telemetryOutput)).output, telemetryOutput);
+  });
+
   test(`${name}: omits config and session dumps in tool history`, async () => {
     const api = await load();
     for (const [json, expected] of [...privateOutput, ...numberedOutput]) {

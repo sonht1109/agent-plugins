@@ -4,6 +4,12 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- SecretMask keeps lowercase dotted telemetry names readable in the JSON field `"key"`. Credential assignments, known token formats and custom rules still apply.
+
 ## [0.6.0] - 2027-01-01
 
 ### Changed
