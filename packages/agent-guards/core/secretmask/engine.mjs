@@ -5,7 +5,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 import { globalFile, SECRETMASK_CONFIG_FILE } from "../paths.mjs";
-import { coverNotices, omitPrivateDocuments, privateDocument } from "./documents.mjs";
+import { coverNotices, omitInternalValues, omitPrivateDocuments, privateDocument } from "./documents.mjs";
 import { LEGACY_PREFIX, PLACEHOLDER_PREFIX } from "./prefix.mjs";
 
 export { LEGACY_PREFIX, PLACEHOLDER_PREFIX };
@@ -435,7 +435,9 @@ export function newRedactContext(source = "") {
 }
 
 export function redactText(input, patterns, session, ctx = newRedactContext()) {
-  const text = omitPrivateDocuments(String(input ?? ""));
+  const text = omitInternalValues(
+    omitPrivateDocuments(String(input ?? "")), ctx.masterBody, session.secret.toString("base64"),
+  );
   if (!text) return { text, matches: [] };
 
   const found = [];
@@ -555,12 +557,13 @@ export function unknownPlaceholderReason(unknown) {
 // not change.
 export function mapStrings(value, fn, hidePrivate = false) {
   if (typeof value === "string") return fn(value);
-  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn, hidePrivate));
   if (value && typeof value === "object") {
+    const array = Array.isArray(value);
     const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) return value;
+    if (!array && proto !== Object.prototype && proto !== null) return value;
     const hidden = hidePrivate && privateDocument(value);
     if (hidden) return hidden;
+    if (array) return value.map((v) => mapStrings(v, fn, hidePrivate));
     const out = {};
     for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn, hidePrivate);
     return out;
@@ -568,8 +571,9 @@ export function mapStrings(value, fn, hidePrivate = false) {
   return value;
 }
 
-export function redactDeep(value, patterns, session, source = "") {
+export function redactDeep(value, patterns, session, source = "", masterBody) {
   const ctx = newRedactContext(source);
+  ctx.masterBody = masterBody;
   return mapStrings(value, (s) => redactText(s, patterns, session, ctx).text, true);
 }
 

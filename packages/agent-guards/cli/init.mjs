@@ -4,9 +4,11 @@ import * as fs from "node:fs";
 import path from "node:path";
 import {
   configDir,
+  masterKeyFile,
   packageRoot,
   SECRETMASK_CONFIG_FILE,
 } from "../core/paths.mjs";
+import { ensureMasterKey } from "../core/secretmask/storage.mjs";
 
 export const CONFIG_FILES = [
   // The secretmask config can hold secret keywords. Keep it private.
@@ -44,6 +46,12 @@ export function init({ dir = configDir() } = {}) {
       else
         results.push({ file, status: "failed", error: err.code ?? err.message });
     }
+  }
+  try {
+    const { created } = ensureMasterKey();
+    results.push({ file: masterKeyFile(), status: created ? "created" : "kept" });
+  } catch {
+    results.push({ file: masterKeyFile(), status: "failed", error: "Cannot open or create a private master key" });
   }
   return results;
 }

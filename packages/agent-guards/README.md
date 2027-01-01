@@ -1,12 +1,20 @@
 # @sonht1109/agent-guards
 
-SecretMask replaces detected secrets in supported tool output with placeholders. When an agent uses a placeholder in a tool call, SecretMask restores its value before the tool runs.
+**SecretMask aims to keep secrets from accidentally reaching the model during trusted local coding sessions.** For example, if a test prints a database password, SecretMask can replace the password with a placeholder before the model sees the output.
 
 It works with Claude Code, Codex CLI, GitHub Copilot (CLI and VS Code), agy (the Antigravity CLI), OpenCode (1 and 2), and Pi. It has no runtime dependencies. It needs Node.js 20 or later.
 
+## What SecretMask protects
+
+SecretMask masks values it recognizes in [supported tool output](#secretmask). A bare value can go undetected if the rule needs context such as `DB_PASSWORD=`. Some output bypasses the hooks, and VS Code Copilot cannot replace tool results. If masking fails, the original output passes through.
+
+**A placeholder still lets the agent use the secret.** SecretMask restores the real value before the tool runs. That tool can save or transmit it. Even a trusted agent can follow malicious instructions embedded in a file or web page. SecretMask does not prevent prompt injection or deliberate access. Use tool permissions or an OS sandbox to restrict file and network access.
+
+Command hooks [encrypt session mappings on disk](#where-secrets-live). A tool running as your user may still have access to both the key and the encrypted file. OpenCode and Pi keep mappings in memory.
+
 ## Upgrading from 0.4 or earlier
 
-**AgentIgnore retired in 0.5.0. This package no longer restricts file access.** Interpreting shell text as file access blocked ordinary commands and still missed some real access. SecretMask continues to reduce accidental disclosure in trusted sessions. [Coverage varies by tool](#secretmask).
+**AgentIgnore retired in 0.5.0. This package no longer restricts file access.** Interpreting shell text as file access blocked ordinary commands and still missed some real access.
 
 1. **Before upgrading**, move required restrictions to your agent's permissions or a filesystem sandbox. Cover shell commands and file tools. The built-in rules for environment files, keys and credential folders, custom read and write rules, recursive checks and protection of the hooks, config and state are gone.
 2. Run `agent-guards update` to refresh installed copies and user hooks. In each repository with Copilot project hooks, run `agent-guards install copilot --project` and review the change. Restart your tools and review Codex hooks in `/hooks`.
@@ -20,7 +28,7 @@ Install the CLI one time, then set up each tool:
 
 ```sh
 npm i -g @sonht1109/agent-guards
-agent-guards init            # create the global SecretMask config
+agent-guards init            # create the global SecretMask config and master key
 agent-guards install all     # or: claude | codex | copilot | agy | opencode | pi
 agent-guards doctor          # check the setup
 ```
@@ -89,19 +97,26 @@ Notes:
 | --- | --- | --- |
 | Config dir | `~/.config/agent-guards/` | `$AGENT_GUARDS_CONFIG_DIR`, else `$XDG_CONFIG_HOME/agent-guards/` |
 | secretmask config | first file that exists: `$SECRETMASK_CONFIG`, `./secretmask.config.json` in the project, `<config dir>/secretmask.config.json` | `$SECRETMASK_CONFIG` |
-| secretmask state (real values) | `~/.cache/agent-guards/secretmask/` (mode 700, files 600) | `$SECRETMASK_STATE_DIR`, else `$XDG_CACHE_HOME/agent-guards/secretmask/` |
+| Master key | `~/.local/share/agent-guards/master.key` (mode 600) | `$XDG_DATA_HOME/agent-guards/master.key` |
+| Encrypted sessions | `~/.cache/agent-guards/secretmask/` (mode 700, files 600) | `$SECRETMASK_STATE_DIR`, else `$XDG_CACHE_HOME/agent-guards/secretmask/` |
 
-`agent-guards init` creates a private config from [the example](examples/secretmask.config.json.example). It leaves existing files alone.
+`agent-guards init` creates a private config from [the example](examples/secretmask.config.json.example) and generates the master key if missing. Command hooks can also create the key on first use. You do not need to set a password or put a key in an environment variable.
 
-A project `secretmask.config.json` holds your keywords. Do not commit it. `agent-guards doctor` warns when git tracks it or does not ignore it.
+`secretmask.config.json` remains human-readable and can contain sensitive keywords. Do not commit it. `agent-guards doctor` warns when git tracks it or does not ignore it.
 
 ### Where secrets live
 
-OpenCode and Pi keep mappings in memory. Command hooks share session files containing **plaintext values**. Keep the state directory and config outside the filesystem visible to untrusted tools. Owner-only permissions still allow other processes running as your user to read them. Use a dedicated directory for `SECRETMASK_STATE_DIR`.
+Claude Code, Codex, Copilot and agy run separate hook processes. SecretMask encrypts each session's mappings, timestamps and placeholder generation key together with AES-256-GCM. It derives a separate key per session from a randomly generated master key. Reading a cache file alone no longer reveals individual values. Keep the key separate from the cache and restrict access to both.
 
-New configs use a one-hour lifetime. Existing settings are preserved. Hooks clean up expired mappings during use and sweep stale session files when a new session saves mappings. There is no background deletion timer.
+**Upgrading from plaintext sessions.** On first use of an older session, the hook migrates its unexpired mappings, verifies the encrypted file and then removes the plaintext copy. Inactive files may remain until cleanup. Update all harnesses together because older copies can still write plaintext. Run `agent-guards doctor` to check key status and count legacy files without printing secrets.
 
-In supported output, SecretMask replaces recognizable session and config dumps with a fixed notice that cannot restore the original values. It checks complete JSON objects regardless of property order, including line-numbered reads and JSON inside one layer of JSON strings. It keeps surrounding log text and sibling fields.
+**If the master key is deleted**, the next command hook that needs it generates a replacement. An affected session starts a new encrypted file automatically. The old file remains until expiry. Calls using old placeholders are denied. Read the original source again for fresh placeholders. Clearing the cache also loses mappings. Neither case requires restarting the agent.
+
+**If the key is damaged or inaccessible**, SecretMask warns and leaves it alone. Check ownership and permissions and restore the original key if available. If the session cannot be opened, output masking continues without saving new mappings. Calls requiring restoration are denied. There is no plaintext fallback.
+
+New configs use a one-hour lifetime. Existing settings are preserved. Hooks clean up expired mappings during use and sweep stale files when creating or migrating sessions. There is no background deletion timer. A zero lifetime disables expiry.
+
+In supported output, SecretMask replaces recognizable session and config dumps, marked keys and encrypted payloads with a fixed notice that cannot restore the original values. It checks JSON regardless of property order, including line-numbered reads and JSON inside one layer of JSON strings. Legacy entries are recognized by their placeholder, original value and timestamp. Ordinary application responses with fields named `v`, `secret` and `entries` keep their structure unless they contain a recognizable mapping.
 
 SecretMask recognizes keyword and regex rule objects even when disabled. An exclusion list alone is ambiguous. Include a boolean `enabled` or `block_unknown_placeholders` in exclusion-only configs. Unrelated include/exclude globs are left alone. On deeply nested input, SecretMask limits repeated parsing and can omit an object with the expected fields before validating every value.
 
@@ -156,7 +171,6 @@ What each tool supports:
 
 ## Known limits
 
-- Review tool permissions and destinations independently. A command using a placeholder receives the actual secret and can save or transmit it. Use separate controls for command approval and data transfers.
 - Unrecognized, split or encoded secrets can pass through. Hooks cannot sanitize output they never receive, including some streams, errors and logs.
 - Windows is not supported. The hooks use `sh`.
 - Copilot CLI also reads hooks from `.claude/settings.json` in a repo. If a repo has guard hooks there and you install the Copilot hooks too, SecretMask runs twice. This is safe: a second mask or restore changes nothing. `doctor` warns about it.

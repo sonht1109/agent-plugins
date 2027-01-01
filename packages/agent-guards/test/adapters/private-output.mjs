@@ -1,11 +1,19 @@
 // Synthetic examples shared by the adapter tests.
 export const privateOutput = [
   [
+    JSON.stringify([["__SECRET", "TEST", "0123456789ab__"].join("_"), "fixture", 1234]),
+    "[SecretMask session data omitted]",
+  ],
+  [
     JSON.stringify({ patterns: { exclude: ["fixture-exclusion"] }, enabled: true }),
     "[SecretMask config omitted]",
   ],
   [
-    JSON.stringify({ entries: [], secret: Buffer.alloc(32).toString("base64"), v: 1 }),
+    JSON.stringify({ format: "agent-guards/secretmask-session", v: 2, payload: "smk2d_" + "a".repeat(60) }),
+    "[SecretMask session data omitted]",
+  ],
+  [
+    JSON.stringify({ entries: [[["__SECRET", "TEST", "0123456789ab__"].join("_"), "fixture", 1234]], secret: Buffer.alloc(32).toString("base64"), v: 1 }),
     "[SecretMask session data omitted]",
   ],
 ];

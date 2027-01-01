@@ -10,14 +10,14 @@ const warn = (message) => process.stderr.write(`agent-guards: ${message}\n`);
 
 async function before(raw) {
   let restored;
-  if (hasPlaceholderMarker(JSON.stringify(raw.tool_input))) {
-    try {
-      const { handlePreToolUse } = await import("../../core/secretmask/hook.mjs");
-      restored = handlePreToolUse(raw, raw.tool_input);
-      if (restored?.deny) return deny(restored.deny);
-    } catch {
+  try {
+    const { handlePreToolUse } = await import("../../core/secretmask/hook.mjs");
+    restored = handlePreToolUse(raw, raw.tool_input, warn);
+    if (restored?.deny) return deny(restored.deny);
+  } catch {
+    if (hasPlaceholderMarker(JSON.stringify(raw.tool_input)))
       return deny("secretmask could not restore placeholders");
-    }
+    return null;
   }
 
   if (!restored) return null;

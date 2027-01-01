@@ -50,6 +50,29 @@ for (const [name, setup, warning] of [
   });
 }
 
+test("reports legacy files and key health without creating or disclosing a key", () => {
+  box = sandbox();
+  const key = path.join(box.home, ".local/share/agent-guards/master.key");
+  const state = path.join(box.home, ".cache/agent-guards/secretmask");
+  fs.mkdirSync(state, { recursive: true });
+  const id = "a".repeat(32);
+  for (const file of [id + ".json", id + ".v2." + id + ".json", "other.json"])
+    fs.writeFileSync(path.join(state, file), "private-fixture");
+  const report = box.run(["doctor"]).stdout;
+  assert.match(report, /1 encrypted, 1 legacy/);
+  assert.match(report, /Legacy plaintext/);
+  assert.match(report, /do not match the current key/);
+  assert.equal(fs.existsSync(key), false);
+  assert.equal(box.run(["init"]).status, 0);
+  const ready = box.run(["doctor"]).stdout;
+  assert.match(ready, /master\.key \(ready\)/);
+  assert.ok(!ready.includes(fs.readFileSync(key, "utf8").trim()));
+  fs.writeFileSync(key, "private-fixture");
+  const invalid = box.run(["doctor"]).stdout;
+  assert.match(invalid, /invalid or inaccessible/);
+  assert.doesNotMatch(invalid, /private-fixture/);
+});
+
 test("duplicate hook warnings only flag SecretMask", () => {
   box = sandbox(["claude"]);
   assert.equal(box.run(["install", "claude"]).status, 0);

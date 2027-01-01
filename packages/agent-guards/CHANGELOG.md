@@ -4,6 +4,14 @@ All notable changes to `@sonht1109/agent-guards` are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Command hooks encrypt session files, migrate active plaintext sessions and recover automatically if the master key is deleted. Lost mappings require reading the source again. OpenCode and Pi keep using memory.
+- `init` creates the master key. `doctor` reports key health and encrypted and legacy session counts.
+- SecretMask omits marked keys, encrypted payloads and recognizable legacy mapping rows. Unrelated JSON with similar field names keeps its structure.
+
 ## [0.5.1] - 2027-01-01
 
 ### Fixed

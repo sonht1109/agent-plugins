@@ -52,6 +52,21 @@ const snapshot = (dir) => {
 };
 
 describe("init", () => {
+  test("creates a private key once and never replaces an invalid one", () => {
+    box = sandbox();
+    const key = path.join(box.home, ".local/share/agent-guards/master.key");
+    assert.equal(box.run(["init"]).status, 0);
+    const first = fs.readFileSync(key, "utf8");
+    assert.equal(fs.statSync(key).mode & 0o777, 0o600);
+    const rerun = box.run(["init"]);
+    assert.match(rerun.stdout, /kept\s+.*master\.key/);
+    assert.ok(!rerun.stdout.includes(first.trim()));
+    assert.equal(fs.readFileSync(key, "utf8"), first);
+    fs.writeFileSync(key, "broken-fixture");
+    assert.equal(box.run(["init"]).status, 1);
+    assert.equal(fs.readFileSync(key, "utf8"), "broken-fixture");
+  });
+
   test("creates the missing files and keeps the existing ones", () => {
     box = sandbox();
     const dir = path.join(box.home, ".config", "agent-guards");

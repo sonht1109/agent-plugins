@@ -72,6 +72,43 @@ describe("private documents", () => {
   const rules = buildPatternSet({});
   const hidden = "[SecretMask session data omitted]";
   const omitted = "[SecretMask config omitted]";
+  function populated() {
+    const writer = session();
+    redactText("DB_PASSWORD=synthetic-bare-value", rules, writer);
+    return writer.toJSON();
+  }
+
+  test("generic application responses and plain pairs are not mistaken for a session", () => {
+    const reader = session();
+    const { secret, entries } = populated();
+    for (const rows of [[], [["ordinary", "value", 123]], [entries[0].slice(0, 2)]]) {
+      const obj = { v: 1, secret, entries: rows, status: "ok" };
+      assert.deepEqual(redactDeep(obj, rules, reader), obj);
+      const text = redactText(JSON.stringify(obj), rules, reader).text;
+      assert.equal(JSON.parse(text).status, "ok");
+      assert.deepEqual(JSON.parse(text).entries, rows);
+    }
+  });
+
+  test("individual legacy tuples and entries are omitted in text and structured results", () => {
+    const reader = session();
+    const row = populated().entries[0];
+    for (const ph of [row[0], row[0].replace("__SECRET_", "__VG_")]) {
+      const tuple = [ph, row[1], row[2]];
+      assert.equal(redactDeep(tuple, rules, reader), hidden);
+      assert.equal(redactText(JSON.stringify(tuple), rules, reader).text, hidden);
+      for (const input of [[tuple], { entries: [tuple], status: "ok" }]) {
+        const json = JSON.stringify(input);
+        const output = redactText(json, rules, reader).text;
+        assert.deepEqual(JSON.parse(output), redactDeep(input, rules, reader));
+        assert.ok(!output.includes(row[1]));
+        assert.equal(JSON.parse(redactText(JSON.stringify(json), rules, reader).text), output);
+      }
+      const cut = JSON.stringify([tuple, tuple]).slice(0, -9);
+      assert.ok(!redactText(cut, rules, reader).text.includes(row[1]));
+    }
+    assert.equal(reader.forward.size, 0);
+  });
 
   test("all session field orders are hidden without creating mappings", () => {
     const writer = session();
@@ -122,7 +159,7 @@ describe("private documents", () => {
 
   test("complete documents in logs survive stray braces, quotes and invalid wrappers", () => {
     const reader = session();
-    const { secret, entries, v } = reader.toJSON();
+    const { secret, entries, v } = populated();
     for (const [obj, expected] of [
       [{ entries, secret, v }, hidden],
       [{ $schema: "local", enabled: false, patterns: { keywords: [{ value: "fixture" }] } }, omitted],
@@ -164,6 +201,15 @@ describe("private documents", () => {
     assert.ok(performance.now() - start < 5000);
   });
 
+  test("large encrypted records are omitted before credential matching", () => {
+    const reader = session();
+    const payload = "smk2d_" + "x".repeat(12_000_000);
+    const record = { format: "agent-guards/secretmask-session", v: 2, payload };
+    assert.equal(redactText(JSON.stringify(record), rules, reader).text, hidden);
+    assert.equal(redactText(payload, rules, reader).text, hidden);
+    assert.equal(reader.forward.size, 0);
+  });
+
   test("unrelated glob and lint reports keep all their fields", () => {
     const reader = session();
     const lint = { enabled: true, patterns: { include: ["src/**"], exclude: ["dist/**"] } };
@@ -182,13 +228,13 @@ describe("private documents", () => {
     const out = redactText(JSON.stringify(obj), patterns, reader).text;
     assert.deepEqual(JSON.parse(out), { stdout: omitted, stderr: "ok" });
     assert.equal(redactText(out, patterns, reader).text, out);
-    assert.equal(redactText(JSON.stringify(reader.toJSON()), patterns, reader).text, hidden);
+    assert.equal(redactText(JSON.stringify(populated()), patterns, reader).text, hidden);
     assert.equal(reader.forward.size, 0);
   });
 
   test("punctuation after a quoted dump does not prevent decoding", () => {
     const reader = session();
-    const { entries, secret, v } = reader.toJSON();
+    const { entries, secret, v } = populated();
     for (const [obj, notice] of [
       [{ enabled: true, patterns: { exclude: ["fixture"] } }, omitted],
       [{ entries, secret, v }, hidden],
@@ -210,11 +256,12 @@ describe("private documents", () => {
   test("large nested input does not recurse or reparse every containing object", () => {
     const reader = session();
     const depth = 10000;
-    const json = '{"payload":'.repeat(depth) + JSON.stringify(reader.toJSON()) + "}".repeat(depth);
+    const dump = JSON.stringify(populated());
+    const json = '{"payload":'.repeat(depth) + dump + "}".repeat(depth);
     const start = performance.now();
     const out = redactText(json, rules, reader).text;
     assert.ok(out.includes(hidden));
-    assert.equal(out.length, json.length - JSON.stringify(reader.toJSON()).length + hidden.length + 2);
+    assert.equal(out.length, json.length - dump.length + hidden.length + 2);
     const many = '{"v":1,"secret":"x","entries":[],"child":'.repeat(depth) + json + "}".repeat(depth);
     assert.ok(redactText(many, rules, reader).text.includes("omitted]"));
     assert.ok(performance.now() - start < 5000);
@@ -222,7 +269,7 @@ describe("private documents", () => {
 
   test("ordinary output stays readable and truncated session headers stay hidden", () => {
     const reader = session();
-    const truncated = JSON.stringify(reader.toJSON()).slice(0, -2);
+    const truncated = JSON.stringify(populated()).slice(0, -5);
     assert.equal(redactText(truncated, rules, reader).text, hidden);
     for (const text of [
       '{"patterns":{"keywords":["search"]}}',

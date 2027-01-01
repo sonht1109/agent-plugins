@@ -15,6 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
 const LEGACY = ["__VG", "PASSWORD_VALUE_0123456789ab__"].join("_");
+const masterFile = () => path.join(env.XDG_DATA_HOME, "agent-guards/master.key");
 
 let tmp;
 let project;
@@ -28,6 +29,7 @@ before(() => {
   env = {
     ...process.env,
     AGENT_GUARDS_CONFIG_DIR: path.join(tmp, "config"),
+    XDG_DATA_HOME: path.join(tmp, "data"),
     SECRETMASK_STATE_DIR: path.join(tmp, "state"),
     SECRETMASK_CONFIG: path.join(tmp, "config.json"),
   };
@@ -124,6 +126,22 @@ const TOOLS = {
 
 for (const [tool, t] of Object.entries(TOOLS)) {
   describe(`${tool} adapters`, () => {
+    test("recovers from a deleted master key without restarting the agent", () => {
+      const raw = t.raw(tool + "-reset");
+      const post = () => t.masked(run(tool, "secretmask.mjs", ["post"],
+        t.post(raw, "read", "DB_PASSWORD=" + SECRET)));
+      const pre = (command) => run(tool, "secretmask.mjs", ["pre"],
+        t.pre(raw, tool === "agy" ? { CommandLine: command } : { command }));
+      const old = post();
+      fs.unlinkSync(masterFile());
+      assert.equal(pre("ls"), null);
+      assert.ok(fs.existsSync(masterFile()));
+      assert.ok(t.denied(pre(old)));
+      const fresh = post();
+      assert.notEqual(fresh, old);
+      assert.ok(Object.values(t.restored(pre(fresh))).includes("DB_PASSWORD=" + SECRET));
+    });
+
     test("omits config and session dumps", () => {
       for (const [json, expected] of [...privateOutput, ...numberedOutput]) {
         const post = t.post(t.raw("private"), "read", json);
@@ -301,5 +319,12 @@ describe("Codex command hooks", () => {
     const nested = post({ content: [{ type: "text", text: `DB_PASSWORD=${SECRET}` }] });
     assert.match(JSON.parse(nested.reason).content[0].text, PLACEHOLDER);
     assert.ok(!nested.reason.includes(SECRET));
+    fs.unlinkSync(masterFile());
+    assert.equal(before("ls"), undefined);
+    assert.ok(fs.existsSync(masterFile()));
+    assert.equal(before(ph).permissionDecision, "deny");
+    const fresh = post(`DB_PASSWORD=${SECRET}`).reason;
+    assert.notEqual(fresh, masked.reason);
+    assert.equal(before(fresh).updatedInput.command, "DB_PASSWORD=" + SECRET);
   });
 });

@@ -20,9 +20,11 @@ before(() => {
   fs.writeFileSync(path.join(tmp, "config.json"), "{}");
   env = {
     ...process.env,
+    XDG_DATA_HOME: path.join(tmp, "data"),
     SECRETMASK_STATE_DIR: path.join(tmp, "state"),
     SECRETMASK_CONFIG: path.join(tmp, "config.json"),
   };
+  process.env.XDG_DATA_HOME = env.XDG_DATA_HOME;
   process.env.SECRETMASK_STATE_DIR = env.SECRETMASK_STATE_DIR;
   process.env.SECRETMASK_CONFIG = env.SECRETMASK_CONFIG;
 });
@@ -77,7 +79,10 @@ describe("hook runtime", () => {
     const file = fs.readdirSync(dir).find((name) => !prior.includes(name));
     t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * 60 * 60 * 1000 });
     assert.match(handlePreToolUse(raw, { command: post.output }).deny, /unknown placeholder/);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).entries, []);
+    const { loadSession, loadContext } = await import(HOOK);
+    const { key, config } = loadContext(raw);
+    assert.equal(loadSession(key, config).forward.size, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).v, 2);
   });
 
   test("a placeholder from another session is denied", async () => {
@@ -110,6 +115,7 @@ describe("hook runtime", () => {
     const childEnv = { ...env, HOME: home };
     delete childEnv.SECRETMASK_STATE_DIR;
     delete childEnv.XDG_CACHE_HOME;
+    delete childEnv.XDG_DATA_HOME;
     const r = spawnSync(process.execPath, [CLAUDE, "post"], {
       input: JSON.stringify({
         session_id: "default-dir",

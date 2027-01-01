@@ -7,11 +7,13 @@ import {
   configDir,
   copilotHooksFile,
   globalFile,
+  masterKeyFile,
   packageRoot,
   SECRETMASK_CONFIG_FILE,
   stateDir,
 } from "../core/paths.mjs";
 import { loadConfig } from "../core/secretmask/engine.mjs";
+import { encryptedName, legacyName, readMasterKey } from "../core/secretmask/storage.mjs";
 import {
   AGY_HOOK_NAME,
   agyHookRoot,
@@ -215,13 +217,28 @@ export function doctor({ cwd = process.cwd() } = {}) {
     `    enabled: ${config.enabled ? "yes" : "no"}, keywords: ${count(patterns.keywords)}, ` +
       `regex: ${count(patterns.regex)}, exclude: ${count(patterns.exclude)}`,
   );
-  let sessions = 0;
+  let keyId;
+  let keyStatus;
   try {
-    sessions = fs.readdirSync(stateDir()).filter((f) => f.endsWith(".json")).length;
+    keyId = readMasterKey()?.id;
+    keyStatus = keyId ? "ready" : "missing, created automatically on first use";
   } catch {
-    // The state dir does not exist yet.
+    keyStatus = "invalid or inaccessible";
+    warnings.push("Check master key contents, ownership and permissions (0600). The key will not be replaced.");
   }
-  lines.push(`  state dir: ${stateDir()} (${sessions} session files)`, "");
+  lines.push(`  master key: ${masterKeyFile()} (${keyStatus})`);
+  try {
+    const files = fs.readdirSync(stateDir());
+    const legacy = files.filter((name) => legacyName.test(name)).length;
+    const encrypted = files.filter((name) => encryptedName.test(name));
+    const unavailable = encrypted.filter((name) => !name.endsWith("." + keyId + ".json")).length;
+    lines.push(`  state dir: ${stateDir()} (${encrypted.length} encrypted, ${legacy} legacy)`);
+    if (legacy) warnings.push("Legacy plaintext sessions remain. They migrate on use. Update older copies of agent-guards.");
+    if (unavailable) warnings.push(`${unavailable} encrypted sessions do not match the current key. Read sources again for fresh placeholders.`);
+  } catch (err) {
+    lines.push(`  state dir: ${stateDir()} (${err.code === "ENOENT" ? "not created" : "inaccessible"})`);
+  }
+  lines.push("");
   if (!fs.existsSync(globalFile(SECRETMASK_CONFIG_FILE)))
     warnings.push(`Global SecretMask config is missing. Run "agent-guards init"`);
 

@@ -1,10 +1,30 @@
 // Private documents are omitted before ordinary (reversible) masking.
 const SESSION = "[SecretMask session data omitted]";
 const CONFIG = "[SecretMask config omitted]";
-const SESSION_HEADER = /\{\s*"v"\s*:\s*1\s*,\s*"secret"\s*:\s*"[A-Za-z0-9+/]{43}="\s*,\s*"entries"\s*:\s*\[/;
+export const SESSION_FORMAT = "agent-guards/secretmask-session";
+export const KEY_PREFIX = "smk2k_";
+export const PAYLOAD_PREFIX = "smk2d_";
+// Keep the variable-length part a simple run, even for very large payloads.
+const MARKED = /smk2[kd]_(?=[A-Za-z0-9_-]{20})[A-Za-z0-9_-]+(?:\.[a-f0-9]{32})?/g;
+const PLACEHOLDER = /^__(?:SECRET|VG)_[A-Za-z0-9_]+_[a-fA-F0-9]{12}(?:_\d+)?__$/;
+
+export function isMapping(row) {
+  return Array.isArray(row) && row.length === 3 &&
+    typeof row[0] === "string" && PLACEHOLDER.test(row[0]) &&
+    typeof row[1] === "string" && Number.isSafeInteger(row[2]) && row[2] >= 0;
+}
+
+export function omitInternalValues(text, masterBody, sessionSecret) {
+  let out = text.replace(MARKED, SESSION);
+  if (masterBody) out = out.replaceAll(masterBody, SESSION);
+  if (sessionSecret) out = out.replaceAll(sessionSecret, SESSION);
+  return out;
+}
 
 export function privateDocument(obj) {
-  if (obj.v === 1 && Array.isArray(obj.entries) &&
+  if (Array.isArray(obj)) return isMapping(obj) ? SESSION : null;
+  if (obj.format === SESSION_FORMAT && obj.v === 2) return SESSION;
+  if (obj.v === 1 && Array.isArray(obj.entries) && obj.entries.some(isMapping) &&
       typeof obj.secret === "string" && /^[A-Za-z0-9+/]{43}=$/.test(obj.secret)) {
     return SESSION;
   }
@@ -49,12 +69,14 @@ function parse(text) {
 // Only parse objects with evidence for a complete document at this level.
 // In particular, directory trees often have many nested "entries" arrays.
 const FIELDS = new Set([
-  "v", "secret", "entries", "patterns", "keywords", "regex",
+  "v", "secret", "entries", "format", "patterns", "keywords", "regex",
   "exclude", "include", "enabled", "block_unknown_placeholders",
 ]);
 
-function candidate({ keys, rules }) {
-  if (keys.has("v") && keys.has("secret") && keys.has("entries")) return SESSION;
+function candidate({ keys, rules, array, tuple, mapping }) {
+  if (array) return tuple ? SESSION : null;
+  if (keys.has("v") && (keys.has("format") ||
+      (mapping && keys.has("secret") && keys.has("entries")))) return SESSION;
   if (!rules) return null;
   if (rules.has("keywords") || rules.has("regex")) return CONFIG;
   if (rules.has("exclude") && (keys.has("block_unknown_placeholders") ||
@@ -65,7 +87,8 @@ function candidate({ keys, rules }) {
 // Process complete objects inside arbitrary logs, even within an unclosed
 // outer brace. Scan strings as units so braces inside values stay literal.
 export function omitPrivateDocuments(text, decodeStrings = true) {
-  if (!text.includes("patterns") && !text.includes("entries") && !text.includes("\\u"))
+  if (!text.includes("patterns") && !text.includes("entries") && !text.includes("\\u") &&
+      !text.includes(SESSION_FORMAT) && !text.includes("__SECRET_") && !text.includes("__VG_"))
     return text;
   const stack = [];
   const spans = [];
@@ -77,18 +100,21 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
   };
   // Consume escaped quotes outside strings too. Otherwise an unterminated
   // string can retry the entire tail from each escaped quote.
-  const token = /[{}]|\\"|"(?:[^"\\\r\n]|\\[^\r\n])*"/g;
+  // Consume long unescaped spans in a single run. A multi-megabyte payload
+  // must not allocate one regex backtracking frame per character.
+  const token = /[{}\[\]]|\\"|"[^"\\\r\n]*(?:\\[^\r\n][^"\\\r\n]*)*"/g;
   for (let match; (match = token.exec(text)); ) {
     const word = match[0];
     const start = match.index;
     const end = token.lastIndex;
-    if (word === "{") {
-      stack.push({ start, keys: new Set() });
-    } else if (word === "}") {
+    if (word === "{" || word === "[") {
+      stack.push({ start, array: word === "[", keys: new Set() });
+    } else if (word === "}" || word === "]") {
       const frame = stack.pop();
       if (!frame) continue;
       const parent = stack.at(-1);
       if (parent?.last === "patterns") parent.rules = frame.keys;
+      if (parent?.last === "entries" && frame.mapping) parent.mapping = true;
       const type = candidate(frame);
       if (!type) continue;
       const length = end - frame.start;
@@ -103,6 +129,7 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
         notice = obj && privateDocument(obj);
       }
       if (notice) {
+        if (frame.array && parent) parent.mapping = true;
         // Keep a JSON value valid when replacing a nested object.
         let prev = frame.start - 1;
         while (prev >= 0 && /\s/.test(text[prev])) prev--;
@@ -111,7 +138,7 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
       }
     } else if (word[0] === '"') {
       // Decode before quote recovery: punctuation may follow a quoted dump.
-      if (decodeStrings && word.includes("\\") && (word.includes("{") || word.includes("\\u"))) {
+      if (decodeStrings && word.includes("\\") && (word.includes("{") || word.includes("[") || word.includes("\\u"))) {
         const decoded = parse(word);
         if (typeof decoded === "string") {
           const masked = omitPrivateDocuments(decoded, false);
@@ -123,7 +150,7 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
       }
       // A stray quote in prose can consume the opening quote of an
       // encoded document, or the first key's quote in a raw one.
-      if (decodeStrings && text[end] === "{" && text[end + 1] === "\\") {
+      if (decodeStrings && (text[end] === "{" || text[end] === "[") && text[end + 1] === "\\") {
         token.lastIndex = end - 1;
         continue;
       }
@@ -138,9 +165,27 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
         while (next < text.length && /\s/.test(text[next])) next++;
         const key = word.includes("\\u") ? parse(word) : word.slice(1, -1);
         const frame = stack.at(-1);
+        if (frame.array && !frame.seen) {
+          frame.seen = true;
+          frame.tuple = typeof key === "string" && PLACEHOLDER.test(key);
+        }
         frame.last = text[next] === ":" && FIELDS.has(key) ? key : null;
         if (frame.last) frame.keys.add(frame.last);
       }
+    }
+  }
+  // A truncated tuple is ambiguous unless it follows a confirmed sibling
+  // or appears inside a recognizable legacy session.
+  for (let i = 0; i < stack.length; i++) {
+    const frame = stack[i];
+    if (frame.last === "entries" && frame.keys.has("v") && frame.keys.has("secret") &&
+        (stack[i + 1]?.mapping || stack[i + 2]?.tuple)) {
+      record(frame.start, text.length, SESSION);
+      break;
+    }
+    if (frame.tuple && stack[i - 1]?.mapping) {
+      record(frame.start, text.length, SESSION);
+      break;
     }
   }
   if (spans.length) {
@@ -153,6 +198,5 @@ export function omitPrivateDocuments(text, decodeStrings = true) {
     parts.push(text.slice(cursor));
     text = parts.join("");
   }
-  // Preserve the original fallback for truncated session output.
-  return SESSION_HEADER.test(text) ? SESSION : text;
+  return text;
 }

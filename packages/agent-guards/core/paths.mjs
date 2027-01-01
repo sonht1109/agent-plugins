@@ -27,6 +27,11 @@ export function globalFile(name) {
   return path.join(configDir(), name);
 }
 
+export function masterKeyFile() {
+  const data = xdgDir("XDG_DATA_HOME") || path.join(os.homedir(), ".local", "share");
+  return path.join(data, "agent-guards", "master.key");
+}
+
 export function stateDir() {
   const env = process.env.SECRETMASK_STATE_DIR;
   if (env) return path.resolve(env);

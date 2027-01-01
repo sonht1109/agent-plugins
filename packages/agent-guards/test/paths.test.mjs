@@ -8,6 +8,7 @@ import {
   copilotHooksFile,
   copilotLauncherDir,
   globalFile,
+  masterKeyFile,
   packageRoot,
   stateDir,
 } from "../core/paths.mjs";
@@ -16,6 +17,7 @@ const ENV = [
   "HOME",
   "AGENT_GUARDS_CONFIG_DIR",
   "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
   "SECRETMASK_STATE_DIR",
   "XDG_CACHE_HOME",
   "COPILOT_HOME",
@@ -68,6 +70,13 @@ for (const [env, config, state] of CASES) {
     assert.equal(stateDir(), state);
   });
 }
+
+test("master key uses the data directory independently of config and cache", () => {
+  process.env.XDG_DATA_HOME = "relative";
+  assert.equal(masterKeyFile(), "/home/u/.local/share/agent-guards/master.key");
+  process.env.XDG_DATA_HOME = "/private/data";
+  assert.equal(masterKeyFile(), "/private/data/agent-guards/master.key");
+});
 
 test("Copilot launcher paths follow $COPILOT_HOME", () => {
   assert.equal(copilotLauncherDir(), "/home/u/.copilot/hooks/agent-guards");

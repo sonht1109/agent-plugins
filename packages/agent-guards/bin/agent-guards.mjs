@@ -15,6 +15,7 @@ const USAGE = `Usage:
   agent-guards --version
 
 SecretMask masks supported output. It does not restrict file access.
+init creates the private config and master key. Command hooks can create the key on first use.
 After installing codex, review and trust the three hooks in /hooks.
 
 --project is only for copilot: it writes .github/hooks/agent-guards.json in the

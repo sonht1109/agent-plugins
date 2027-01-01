@@ -1,11 +1,10 @@
-// secretmask runtime for command hooks (Claude Code, Codex, Copilot, agy).
-// Each hook call is a new process. Thus the session is kept in a file per agent
-// session: <state dir>/<sha256(session id)>.json, with mode 0600. The file holds the
-// real values, so isolate the state directory from untrusted tools.
-import { createHash } from "node:crypto";
+// Each command hook runs in a separate process. Share only encrypted state.
+import {
+  encryptedName, ensureMasterKey, hasPreviousGeneration, legacyName, readState, saveState, sessionPaths,
+} from "./storage.mjs";
 import * as fs from "node:fs";
 import path from "node:path";
-import { stateDir } from "../paths.mjs";
+import { masterKeyFile, stateDir } from "../paths.mjs";
 import {
   buildPatternSet,
   findUnknownPlaceholders,
@@ -21,14 +20,6 @@ export { stateDir };
 const LOCK_WAIT_MS = 3000;
 const LOCK_STALE_MS = 15000;
 
-function sessionFile(sessionKey) {
-  const id = createHash("sha256")
-    .update(String(sessionKey))
-    .digest("hex")
-    .slice(0, 32);
-  return path.join(stateDir(), `${id}.json`);
-}
-
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -39,103 +30,95 @@ function acquireLock(lock) {
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
     try {
-      fs.mkdirSync(lock);
+      fs.mkdirSync(lock, { mode: 0o700 });
       return true;
     } catch (err) {
       if (err.code !== "EEXIST") throw err;
     }
     try {
       if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) {
-        fs.rmSync(lock, { recursive: true, force: true });
+        fs.rmdirSync(lock);
         continue;
       }
-    } catch {
-      continue;
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
     }
     if (Date.now() > deadline) return false;
     sleep(20);
   }
 }
 
-function readSession(file, options) {
-  try {
-    return PlaceholderSession.fromJSON(
-      JSON.parse(fs.readFileSync(file, "utf8")),
-      options,
-    );
-  } catch {
-    return null;
-  }
-}
-
-function writeSession(file, session) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(session.toJSON()), { mode: 0o600, flag: "wx" });
-  fs.renameSync(tmp, file);
-}
-
-// Removes session files that nothing used for longer than the TTL.
-function sweep(dir, ttlMs) {
+// Delete only expired, package-owned files. Never sweep another active writer.
+function sweep(dir, ttlMs, currentId) {
   if (!(ttlMs > 0)) return;
-  const now = Date.now();
+  const cutoff = Date.now() - ttlMs;
   for (const name of fs.readdirSync(dir)) {
-    if (!/^[0-9a-f]{32}\.json$/.test(name)) continue;
+    if (!legacyName.test(name) && !encryptedName.test(name)) continue;
     const file = path.join(dir, name);
+    const id = name.slice(0, 32);
     try {
-      if (now - fs.statSync(file).mtimeMs > ttlMs) fs.rmSync(file);
+      if (id !== currentId && fs.existsSync(path.join(dir, id + ".json.lock"))) continue;
+      const stat = fs.lstatSync(file);
+      if (stat.isFile() && stat.mtimeMs < cutoff) fs.unlinkSync(file);
     } catch {
-      // Another process removed it.
+      // Best effort. A concurrent cleanup may already have removed it.
     }
   }
 }
 
-function sessionOptions(config) {
-  return {
-    prefix: config.prefix,
-    ttlMs: config.ttlMs,
-    maxMappings: config.maxMappings,
-  };
-}
+const logWarning = (msg) => process.stderr.write("secretmask: " + msg + "\n");
 
-export function loadSession(sessionKey, config) {
-  const session = readSession(sessionFile(sessionKey), sessionOptions(config));
-  session?.cleanup();
-  // Re-read under the write lock before persisting expiry. Another hook
-  // might have added a mapping since the initial read.
-  if (session?.dirty) return updateSession(sessionKey, config, (current) => current);
-  return session;
-}
-
-// Runs fn(session) under the lock and saves the session if fn changed it.
-// A failure to save is soft: fn's result is still returned, and the error goes to warn.
-export function updateSession(sessionKey, config, fn, warn = () => {}) {
+// Keep v1 and v2 writers on the same lock. Storage errors never expose raw
+// tool output. Only post hooks may proceed with an ephemeral mapping table.
+function withSession(sessionKey, config, fn, warn, reading) {
   const dir = stateDir();
-  const file = sessionFile(sessionKey);
-  let locked = false;
+  const options = { prefix: config.prefix, ttlMs: config.ttlMs, maxMappings: config.maxMappings };
+  let master, paths, state, lock;
   try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    locked = acquireLock(`${file}.lock`);
-    if (!locked) warn("lock timeout, new placeholders may not be saved");
-  } catch (err) {
-    warn(`state dir error: ${err.message}`);
-  }
-  try {
-    const existing = readSession(file, sessionOptions(config));
-    const session = existing ?? new PlaceholderSession(sessionOptions(config));
+    try {
+      master = ensureMasterKey();
+      paths = sessionPaths(dir, sessionKey, master);
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (!acquireLock(paths.legacy + ".lock")) throw new Error("Lock timeout");
+      lock = paths.legacy + ".lock";
+      state = readState(paths, master, options);
+    } catch {
+      warn("Cannot access encrypted session or master key. Check agent-guards doctor.");
+      if (reading) throw new Error("SecretMask session unavailable");
+      return fn(new PlaceholderSession(options), master?.body);
+    }
+
+    const { session, fresh, reset, migrate } = state;
+    if (reset) warn("Master key changed. Starting a new session. Read sources again for fresh placeholders.");
     session.cleanup();
-    const result = fn(session);
-    if (session.dirty && locked) {
+    const result = fn(session, master.body, fresh, paths);
+    if (session.dirty || migrate || reset) {
       try {
-        if (!existing) sweep(dir, config.ttlMs);
-        writeSession(file, session);
-      } catch (err) {
-        warn(`cannot save session: ${err.message}`);
+        saveState(paths, master, session, migrate);
+        if (fresh || migrate) sweep(dir, config.ttlMs, paths.id);
+      } catch {
+        warn("Cannot save encrypted session. New placeholders may be unavailable.");
+        if (reading) throw new Error("SecretMask session unavailable");
       }
     }
     return result;
   } finally {
-    if (locked) fs.rmSync(`${file}.lock`, { recursive: true, force: true });
+    if (lock) {
+      try {
+        fs.rmdirSync(lock);
+      } catch {
+        warn("Could not release session lock.");
+      }
+    }
   }
+}
+
+export function loadSession(sessionKey, config) {
+  return withSession(sessionKey, config, (session, _, fresh) => fresh ? null : session, logWarning, true);
+}
+
+export function updateSession(sessionKey, config, fn, warn = logWarning) {
+  return withSession(sessionKey, config, (session) => fn(session), warn, false);
 }
 
 // Gets one key per agent session. Without a session id, the cwd is the key.
@@ -160,39 +143,49 @@ export function loadContext(raw) {
 // Returns null when the input has no placeholder.
 // Returns { deny: reason } when a placeholder is not known. The tool must not run with a
 // placeholder in place of a real value.
-export function handlePreToolUse(raw, input) {
-  const { config, key } = loadContext(raw);
+export function handlePreToolUse(raw, input, warn = logWarning) {
   const json = JSON.stringify(input ?? null);
-  if (!hasPlaceholderMarker(json)) return null;
+  const needsRestore = hasPlaceholderMarker(json);
+  // Recover on the next tool call even when its arguments are plain text.
+  // Normal calls only need a stat, never a session read or decryption.
+  if (!needsRestore && fs.existsSync(masterKeyFile())) return null;
 
-  const session =
-    loadSession(key, config) ?? new PlaceholderSession(sessionOptions(config));
-  const restored = restoreDeep(input, session);
-  const unknown = findUnknownPlaceholders(JSON.stringify(restored), session);
-  if (unknown.length && config.blockUnknownPlaceholders) {
-    return { deny: unknownPlaceholderReason(unknown) };
+  try {
+    const { config, key } = loadContext(raw);
+    return withSession(key, config, (session, _, fresh, paths) => {
+      if (!needsRestore) return null;
+      const restored = restoreDeep(input, session);
+      const after = JSON.stringify(restored);
+      const unknown = findUnknownPlaceholders(after, session);
+      if (unknown.length && (config.blockUnknownPlaceholders || hasPreviousGeneration(paths))) {
+        return { deny: unknownPlaceholderReason(unknown) };
+      }
+      return after === json ? null : { input: restored };
+    }, warn, true);
+  } catch {
+    if (!needsRestore) return null;
+    return { deny: "secretmask: cannot restore placeholders. Check agent-guards doctor." };
   }
-  if (JSON.stringify(restored) === json) return null;
-  return { input: restored };
 }
 
 // After a tool runs: replace secrets in the tool output with placeholders.
 // Returns null when nothing changed.
-export function handlePostToolUse(raw, output, warn) {
+export function handlePostToolUse(raw, output, warn = logWarning) {
   if (output === undefined || output === null) return null;
   const { config, key } = loadContext(raw);
   const patterns = buildPatternSet(config.patterns, config.enabled);
   for (const e of patterns.errors) warn?.(`bad regex ignored: ${e}`);
 
   const before = JSON.stringify(output);
-  return updateSession(
+  return withSession(
     key,
     config,
-    (session) => {
-      const redacted = redactDeep(output, patterns, session, sourceOf(raw));
+    (session, masterBody) => {
+      const redacted = redactDeep(output, patterns, session, sourceOf(raw), masterBody);
       return JSON.stringify(redacted) === before ? null : { output: redacted };
     },
     warn,
+    false,
   );
 }
 
