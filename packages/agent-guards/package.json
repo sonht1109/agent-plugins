@@ -1,6 +1,6 @@
 {
   "name": "@sonht1109/agent-guards",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "SecretMask masks detected secrets in supported tool output and restores placeholders in tool inputs.",
   "type": "module",
   "license": "MIT",
