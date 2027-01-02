@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
+import { labelOutput, labels, mixedAssignments, numberedOutput, privateOutput } from "./private-output.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SECRET = "S3cr3tP4ssw0rd123";
@@ -126,8 +126,15 @@ const TOOLS = {
 
 for (const [tool, t] of Object.entries(TOOLS)) {
   describe(`${tool} adapters`, () => {
-    test("telemetry labels alone do not rewrite a tool result", () => {
-      const post = t.post(t.raw("tags"), "read", telemetryOutput);
+    test("only the compound credential field is masked", () => {
+      const post = t.post(t.raw(tool + "-mixed"), "read", mixedAssignments);
+      const text = t.masked(run(tool, "secretmask.mjs", ["post"], post));
+      assert.ok(text.startsWith(labels + " access_token="));
+      assert.match(text, PLACEHOLDER);
+    });
+
+    test("bare and dotted fields alone do not rewrite a tool result", () => {
+      const post = t.post(t.raw("tags"), "read", labelOutput);
       assert.equal(run(tool, "secretmask.mjs", ["post"], post), null);
     });
 
@@ -305,12 +312,15 @@ describe("Codex command hooks", () => {
     }), null);
   });
 
-  test("telemetry alone produces no block, but a neighboring password still does", () => {
+  test("bare fields stay readable alongside masked credentials", () => {
     const post = (tool_response) => request("PostToolUse", { tool_response });
-    assert.equal(post(telemetryOutput), null);
-    const mixed = post(telemetryOutput + "\nDB_PASSWORD=" + SECRET);
+    assert.equal(post(labelOutput), null);
+    const assignments = post(mixedAssignments);
+    assert.ok(assignments.reason.startsWith(labels + " access_token="));
+    assert.match(assignments.reason, PLACEHOLDER);
+    const mixed = post(labelOutput + "\nDB_PASSWORD=" + SECRET);
     assert.equal(mixed.decision, "block");
-    assert.ok(mixed.reason.startsWith(telemetryOutput));
+    assert.ok(mixed.reason.startsWith(labelOutput));
     assert.match(mixed.reason, PLACEHOLDER);
     assert.ok(!mixed.reason.includes(SECRET));
   });

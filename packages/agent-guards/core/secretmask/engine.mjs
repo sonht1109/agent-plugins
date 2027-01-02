@@ -85,17 +85,6 @@ export function sanitizeCategory(input) {
 const ENV_REF = String.raw`(?!\$\{|process\.env\.|import\.meta\.env\.|deno\.env\.|env\.|config\.|settings\.|secret\.|secrets\.)`;
 const KEY_PREFIX = String.raw`(?<=(?:^|[\s{[,;])['"]?(?:[a-z0-9]{1,32}[_.\-]){0,4}`;
 
-// A JSON "key" can name a telemetry attribute. Check case separately from
-// the case-insensitive credential rule, and require the entire quoted value.
-function isJsonAttributeName(match) {
-  const { input, index } = match;
-  if (input[index + match[0].length] !== '"' ||
-      !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(match[0])) return false;
-  const field = /(?<=(?:^|[\s{,])"key"\s*:\s*")/y;
-  field.lastIndex = index;
-  return field.test(input);
-}
-
 export const BUILTIN_SECRETS = [
   {
     pattern: String.raw`\bAKIA[0-9A-Z]{16}\b`,
@@ -228,14 +217,15 @@ export const BUILTIN_SECRETS = [
     category: "URL_PASSWORD",
   },
   {
+    // Bare key/token and dot-separated path segments are common labels.
+    // Only treat these suffixes as generic credentials after "_" or "-".
     pattern:
       KEY_PREFIX +
-      String.raw`(?:api[_-]?keys?|apikeys?|client[_-]?secret|app[_-]?secret|password|passwd|pwd|access[_-]?token|refresh[_-]?token|auth[_-]?token|bearer|private[_-]?key|vault[_-]?token|doppler[_-]?token|stripe[_-]?(?:key|secret)|sendgrid[_-]?key|npm[_-]?token|secret|token|credential|credentials|key|access|refresh)['"]?\s*[=:]\s*['"]?)` +
+      String.raw`(?:api[_-]?keys?|apikeys?|client[_-]?secret|app[_-]?secret|password|passwd|pwd|access[_-]?token|refresh[_-]?token|auth[_-]?token|bearer|private[_-]?key|vault[_-]?token|doppler[_-]?token|stripe[_-]?(?:key|secret)|sendgrid[_-]?key|npm[_-]?token|secret|(?<=[_-])(?:key|token)|credential|credentials|access|refresh)['"]?\s*[=:]\s*['"]?)` +
       ENV_REF +
       String.raw`[A-Za-z0-9][A-Za-z0-9\-_./+=]{19,}`,
     flags: "i",
     category: "SENSITIVE_VALUE",
-    skipMatch: isJsonAttributeName,
   },
   {
     pattern:
@@ -465,7 +455,7 @@ export function redactText(input, patterns, session, ctx = newRedactContext()) {
   for (const rule of patterns.regex) {
     rule.re.lastIndex = 0;
     for (const m of text.matchAll(rule.re)) {
-      if (!m[0] || patterns.exclude.has(m[0]) || rule.skipMatch?.(m)) continue;
+      if (!m[0] || patterns.exclude.has(m[0])) continue;
       found.push({
         start: m.index,
         end: m.index + m[0].length,

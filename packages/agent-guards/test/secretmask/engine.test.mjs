@@ -536,7 +536,7 @@ describe("detection", () => {
   });
 });
 
-describe("JSON attribute names", () => {
+describe("generic credential fields", () => {
   const rules = buildPatternSet({});
   const attribute = "telemetry.sdk.version";
 
@@ -553,22 +553,34 @@ describe("JSON attribute names", () => {
     assert.equal(reader.forward.size, 0);
   });
 
-  test("the exception is limited to a complete dotted value under the exact JSON key", () => {
-    for (const text of [
-      "key=" + attribute, "key: " + attribute,
-      ...["KEY", "access", "refresh", "SIGNING_KEY", "ENCRYPTION_KEY", "SECRET_KEY",
-        "api_key", "AWS_SECRET_ACCESS_KEY"].map((name) => JSON.stringify({ [name]: attribute })),
-      ...["Telemetry.sdk.version", attribute + "-suffix", attribute + " extra",
-        "abc123".repeat(6), "a".repeat(64)].map((key) => JSON.stringify({ key })),
-    ]) {
-      assert.equal(redactText(text, rules, session()).matches[0]?.category, "SENSITIVE_VALUE", text);
+  test("bare key and token labels and dotted paths do not trigger generic masking", () => {
+    const reader = session();
+    const value = "ordinary-application-identifier";
+    for (const name of ["key", "KEY", "token", "Token", "event.key", "event.key.name", "event.token"]) {
+      for (const text of [name, name + "=" + value, name + ": " + value,
+        JSON.stringify({ [name]: value }), JSON.stringify({ [name]: attribute })]) {
+        assert.equal(redactText(text, rules, reader).text, text);
+      }
+    }
+    assert.equal(reader.forward.size, 0);
+  });
+
+  test("compound and credential-specific names still mask generic values", () => {
+    for (const name of ["access", "refresh", "SIGNING_KEY", "ENCRYPTION_KEY", "SECRET_KEY",
+      "api_key", "AWS_SECRET_ACCESS_KEY", "access_token", "my-token", "app.api_key", "apiKey",
+      "refreshToken", "event.secret", "event.key.password"]) {
+      for (const text of [name + "=" + attribute, JSON.stringify({ [name]: attribute })]) {
+        assert.equal(redactText(text, rules, session()).matches[0]?.category, "SENSITIVE_VALUE", name);
+      }
     }
   });
 
   test("token formats, custom keywords and custom regexes still take precedence", () => {
     for (const [key, category] of [["hvs." + "a".repeat(24), "VAULT_TOKEN"],
       ["dp.pt." + "a".repeat(24), "DOPPLER_TOKEN"]]) {
-      assert.equal(redactText(JSON.stringify({ key }), rules, session()).matches[0]?.category, category);
+      for (const name of ["key", "token", "event.key"]) {
+        assert.equal(redactText(JSON.stringify({ [name]: key }), rules, session()).matches[0]?.category, category);
+      }
     }
     for (const config of [
       { keywords: [{ value: attribute, category: "CUSTOM" }] },

@@ -127,7 +127,9 @@ Individual fields, incomplete documents, other formats and further encoding can 
 
 Built-in rules for well-known credentials are always on: cloud keys, API tokens, private keys, JWTs, passwords in URLs, `password=...` values, and others. A config cannot turn them off.
 
-In JSON text, the generic credential rule leaves lowercase dotted attribute names such as `"key": "telemetry.sdk.version"` visible. This applies only to the exact field `"key"`. Known token formats and custom rules still apply. If a real secret has this shape, add a custom keyword or regex to mask it.
+The generic assignment rule ignores bare `key` and `token` fields, case-insensitively, in JSON, command output and other text. A dot separates path segments, so `event.key` and `parser.token` also stay readable. Compound fields such as `api_key`, `access_token`, `signing-key` and `app.api_key` still trigger the rule. Known credential formats and custom rules apply independently of the field name.
+
+**An unrecognized credential assigned to a bare or dotted `key` or `token` can now pass through.** Add a custom rule if your application stores secrets in those fields.
 
 The config adds your own rules. They work only when `"enabled": true`:
 

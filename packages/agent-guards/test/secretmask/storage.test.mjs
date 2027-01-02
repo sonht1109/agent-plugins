@@ -255,7 +255,7 @@ function childPost(i) {
   const script = path.resolve(import.meta.dirname, "../../adapters/claude/secretmask.mjs");
   return new Promise((resolve, reject) => {
     const proc = spawn(process.execPath, [script, "post"]);
-    const original = "DB_PASSWORD=parallel-fixture-" + i;
+    const original = "DB_PASSWORD=" + "parallel-fixture-" + i;
     let output = "";
     proc.stdout.on("data", (chunk) => { output += chunk; });
     proc.on("error", reject);

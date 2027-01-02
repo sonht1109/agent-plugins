@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import agentGuards from "../../adapters/pi/index.ts";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
+import { labelOutput, labels, mixedAssignments, numberedOutput, privateOutput } from "./private-output.mjs";
 
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
@@ -80,11 +80,21 @@ test("the extension registers its handlers", () => {
   );
 });
 
-test("telemetry labels do not rewrite text or structured output", async () => {
+test("only the compound credential field is masked in tool results", async () => {
+  const { emit } = setup();
+  const out = await emit("tool_result", {
+    toolName: "bash", toolCallId: "mixed",
+    content: [{ type: "text", text: mixedAssignments }],
+  });
+  assert.ok(out.content[0].text.startsWith(labels + " access_token="));
+  assert.match(out.content[0].text, PLACEHOLDER);
+});
+
+test("bare and dotted fields do not rewrite text or structured output", async () => {
   const { emit } = setup();
   assert.equal(await emit("tool_result", {
-    content: [{ type: "text", text: telemetryOutput }],
-    structuredContent: JSON.parse(telemetryOutput),
+    content: [{ type: "text", text: labelOutput }],
+    structuredContent: JSON.parse(labelOutput),
   }), undefined);
 });
 

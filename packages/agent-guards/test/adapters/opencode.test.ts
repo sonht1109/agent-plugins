@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import plugin from "../../adapters/opencode/index.ts";
 import { MASKED_SECRETS_RULE } from "../../core/rule.mjs";
-import { numberedOutput, privateOutput, telemetryOutput } from "./private-output.mjs";
+import { labelOutput, labels, mixedAssignments, numberedOutput, privateOutput } from "./private-output.mjs";
 
 const SECRET = "S3cr3tP4ssw0rd123";
 const PLACEHOLDER = /__SECRET_[A-Z0-9_]+?_[0-9a-f]{12}__/;
@@ -126,9 +126,16 @@ async function maskHistory(api: Driver, sessionID = "s1") {
 }
 
 for (const [name, load] of Object.entries(API)) {
-  test(`${name}: telemetry labels stay readable in tool history`, async () => {
+  test(`${name}: only the compound credential field is masked in history`, async () => {
     const api = await load();
-    assert.equal((await api.mask("tags", "read", telemetryOutput)).output, telemetryOutput);
+    const { output } = await api.mask("mixed", "read", mixedAssignments);
+    assert.ok(output.startsWith(labels + " access_token="));
+    assert.match(output, PLACEHOLDER);
+  });
+
+  test(`${name}: bare and dotted fields stay readable in tool history`, async () => {
+    const api = await load();
+    assert.equal((await api.mask("tags", "read", labelOutput)).output, labelOutput);
   });
 
   test(`${name}: omits config and session dumps in tool history`, async () => {
